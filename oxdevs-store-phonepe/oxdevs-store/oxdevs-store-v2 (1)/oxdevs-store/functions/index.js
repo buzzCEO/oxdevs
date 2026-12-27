@@ -23,7 +23,8 @@ async function hasPass(uid){
 async function approved(p){
   if(p.official)return true;
   const email=(await admin.auth().getUser(p.sellerUid).catch(e=>{console.error('Seller lookup failed',e);return null}))?.email;
-  return !!email&&(await db.doc('sellers/'+email.toLowerCase()).get()).exists;
+  const seller= email?(await db.doc('sellers/'+email.toLowerCase()).get()).data():null;
+  return !!seller&&seller.status!=='suspended';
 }
 exports.createOrder=onCall({secrets:SECRETS},async({auth,data})=>{
   if(!auth)fail('unauthenticated','Sign in first');
@@ -82,7 +83,7 @@ exports.getDownload=onCall(async({auth,data})=>{
 });
 
 const ops=require('./ops')(db,fail);
-for(const name of ['requestRefund','resolveRefund','recordPayout'])exports[name]=onCall(async({auth,data})=>{
+for(const name of ['requestRefund','resolveRefund','recordPayout','adminSetProduct','adminSetSellerStatus'])exports[name]=onCall(async({auth,data})=>{
   if(!auth)fail('unauthenticated','Sign in first');
   if(name!=='requestRefund'&&!(auth.token.email===OWNER&&auth.token.email_verified===true))fail('permission-denied','Founder only');
   await ops[name](name==='requestRefund'?auth.uid:auth.token.email,data);
