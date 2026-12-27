@@ -22,7 +22,9 @@ jobs:
           node --check functions/index.js
           node --check functions/ops.js
           node --check functions/payments/core.js
-          node --check functions/payments/phonepe.js\n          node --check functions/uploads.js\n          node --check tests/uploads.test.js
+          node --check functions/payments/phonepe.js
+          node --check functions/uploads.js
+          node --check tests/uploads.test.js
           node --check public/app.js
           node --check tests/payments.test.js
           node --check tests/ops.test.js
