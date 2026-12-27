@@ -2,6 +2,14 @@
 module.exports=(db,fail)=>{
   const id=v=>typeof v==='string'&&/^[\w-]{1,128}$/.test(v)?v:fail('invalid-argument','Bad request');
   const note=v=>typeof v==='string'&&v.trim()&&v.length<=500?v.trim():fail('invalid-argument','Please give a short reason or reference');
+  const rupeesToPaise=v=>{
+    const s=typeof v==='number'?String(v):typeof v==='string'?v.trim():'';
+    if(!/^(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$/.test(s))fail('invalid-argument','Enter an amount with no more than two decimal places');
+    const [whole,fraction='']=s.split('.');
+    const amount=Number(whole)*100+Number((fraction+'00').slice(0,2));
+    if(!Number.isSafeInteger(amount)||amount<=0)fail('invalid-argument','Payout amount must be greater than zero');
+    return amount;
+  };
   const log=(t,action,target,by,extra={})=>t.set(db.collection('audit').doc(),{action,target,by,at:Date.now(),...extra});
   return {
     adminSetProduct:(by,d)=>db.runTransaction(async t=>{
