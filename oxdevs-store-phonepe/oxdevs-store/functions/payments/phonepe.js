@@ -1,0 +1,22 @@
+const crypto=require('crypto');
+// PHONEPE_ENV must be exactly "production" to leave the sandbox.
+const live=()=>process.env.PHONEPE_ENV==='production';
+const base=()=>live()?'https://api.phonepe.com/apis/pg':'https://api-preprod.phonepe.com/apis/pg-sandbox';
+async function json(url,init){
+  const r=await fetch(url,{...init,signal:AbortSignal.timeout(10000)});
+  if(!r.ok)throw new Error('PhonePe HTTP '+r.status);
+  return r.json();
+}
+async function headers(c){
+  const url=live()?'https://api.phonepe.com/apis/identity-manager/v1/oauth/token':base()+'/v1/oauth/token';
+  const t=await json(url,{method:'POST',body:new URLSearchParams({client_id:c.id,client_version:c.version,client_secret:c.secret,grant_type:'client_credentials'})});
+  return {'Content-Type':'application/json',Authorization:'O-Bearer '+t.access_token};
+}
+exports.create=async(c,merchantOrderId,amount,redirectUrl)=>json(base()+'/checkout/v2/pay',{method:'POST',headers:await headers(c),
+  body:JSON.stringify({merchantOrderId,amount:amount*100,paymentFlow:{type:'PG_CHECKOUT',merchantUrls:{redirectUrl}}})});
+exports.status=async(c,id)=>json(`${base()}/checkout/v2/order/${id}/status?details=true`,{headers:await headers(c)});
+exports.validHook=(user,pass,header)=>{
+  if(!user||!pass)return false;
+  const a=Buffer.from(crypto.createHash('sha256').update(user+':'+pass).digest('hex')),b=Buffer.from(String(header||''));
+  return a.length===b.length&&crypto.timingSafeEqual(a,b);
+};

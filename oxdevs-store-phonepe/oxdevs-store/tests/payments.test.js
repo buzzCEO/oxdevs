@@ -1,0 +1,21 @@
+const {test}=require('node:test'),assert=require('node:assert');
+const {check,settle}=require('../functions/payments/core');
+const {validHook}=require('../functions/payments/phonepe');
+const order={uid:'u',productId:'p',amount:100,currency:'INR',providerOrderId:'P1',status:'pending',official:false};
+const ok={orderId:'P1',state:'COMPLETED',amount:10000,paymentDetails:[{state:'COMPLETED',amount:10000,transactionId:'T1'}]};
+test('validates order and payment independently',()=>{
+  assert.equal(check(order,ok),'paid');
+  for(const bad of [{orderId:'P2'},{amount:1},{currency:'USD'},{paymentDetails:[]},{paymentDetails:[{...ok.paymentDetails[0],amount:1}]}])
+    assert.equal(check(order,{...ok,...bad}),'mismatch');
+  assert.equal(check(order,{...ok,state:'PENDING'}),'pending');
+});
+test('repeats grant once; second order is duplicate; refunded stays revoked',async()=>{
+  const d=new Map([['orders/a',order],['orders/b',order]]);
+  const db={doc:k=>k,runTransaction:f=>f({get:async k=>({data:()=>d.get(k)}),set:(k,v)=>d.set(k,v),update:(k,v)=>d.set(k,{...d.get(k),...v})})};
+  await settle(db,'a',ok);await settle(db,'a',ok);await settle(db,'b',ok);
+  assert.equal(d.get('purchases/u_p').orderId,'a');assert.equal(d.get('purchases/u_p').fee,10);
+  assert.equal(d.get('orders/b').status,'duplicate');
+  d.delete('purchases/u_p');d.set('orders/a',{...order,status:'refunded'});await settle(db,'a',ok);
+  assert.ok(!d.has('purchases/u_p'));
+});
+test('webhook auth',()=>{assert.ok(!validHook('u','p','nope'));assert.ok(!validHook('','',''))});

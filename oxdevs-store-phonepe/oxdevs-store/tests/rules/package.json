@@ -1,0 +1,1 @@
+{"private":true,"type":"module","scripts":{"test":"cd ../.. && npx --yes firebase-tools emulators:exec --project demo-oxdevs --only firestore,storage \"node --test tests/rules/rules.test.js\""},"devDependencies":{"@firebase/rules-unit-testing":"^4.0.0","firebase":"^11.0.0"}}
