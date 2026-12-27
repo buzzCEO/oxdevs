@@ -27,11 +27,13 @@ test('only approved sellers can list, and only as pending',async()=>{
     await no(create(seller(),product({path:'files/s/'+'B'.repeat(20),...bad}),'B'.repeat(20)));
   await no(create(seller(),product({path:'files/s/x"><img>'}),'x"><img>'));
 });
-test('only the founder can approve or add sellers',async()=>{
+test('clients cannot approve products or mutate seller records directly',async()=>{
   await create(seller(),product());
   await no(updateDoc(doc(seller().firestore(),'products/'+ID),{status:'live'}));
-  await yes(updateDoc(doc(boss().firestore(),'products/'+ID),{status:'live'}));
+  // Founder changes must use the audited Admin-SDK callable, not direct client writes.
+  await no(updateDoc(doc(boss().firestore(),'products/'+ID),{status:'live'}));
   await no(setDoc(doc(buyer().firestore(),'sellers/b@x.com'),{added:1}));
+  await no(setDoc(doc(boss().firestore(),'sellers/b@x.com'),{added:1}));
 });
 test('clients can never write purchases or orders',async()=>{
   for(const who of [buyer(),seller(),boss()]){
