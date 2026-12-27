@@ -5,6 +5,7 @@ const order={uid:'u',productId:'p',amount:100,currency:'INR',providerOrderId:'P1
 const ok={orderId:'P1',state:'COMPLETED',amount:10000,paymentDetails:[{state:'COMPLETED',amount:10000,transactionId:'T1'}]};
 test('validates order and each completed payment amount',()=>{
   assert.equal(check(order,ok),'paid');
+  assert.equal(check(order,{...ok,amount:'10000',paymentDetails:[{...ok.paymentDetails[0],amount:'10000'}]}),'paid');
   for(const bad of [{orderId:'P2'},{amount:1},{currency:'USD'},{paymentDetails:[]},{paymentDetails:[{...ok.paymentDetails[0],amount:1}]}])
     assert.equal(check(order,{...ok,...bad}),'mismatch');
   assert.equal(check(order,{...ok,state:'PENDING'}),'pending');
