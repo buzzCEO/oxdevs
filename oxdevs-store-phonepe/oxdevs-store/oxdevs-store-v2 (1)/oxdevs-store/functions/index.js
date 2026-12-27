@@ -5,7 +5,7 @@ const {defineSecret}=require('firebase-functions/params');
 const admin=require('firebase-admin'),crypto=require('crypto');
 const phonepe=require('./payments/phonepe'),{settle}=require('./payments/core');
 admin.initializeApp();const db=admin.firestore();
-setGlobalOptions({maxInstances:5}); // caps runaway cost
+setGlobalOptions({maxInstances:5,enforceAppCheck:process.env.ENFORCE_APP_CHECK==='true'}); // enable App Check only after the frontend provider is configured
 const OWNER='prototypeofficial12ka4@gmail.com',FEE=0.10;
 const SECRETS=['ID','SECRET','VERSION'].map(n=>defineSecret('PHONEPE_CLIENT_'+n));
 const HOOKS=['USER','PASS'].map(n=>defineSecret('PHONEPE_WEBHOOK_'+n));
