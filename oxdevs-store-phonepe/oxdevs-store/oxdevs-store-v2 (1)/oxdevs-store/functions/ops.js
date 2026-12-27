@@ -64,8 +64,7 @@ module.exports=(db,fail)=>{
       log(t,'refund_recorded',orderId,by,{paymentIds,refundReferences});
     }),
     recordPayout:(by,d)=>db.runTransaction(async t=>{
-      const seller=id(d?.sellerUid),reference=id(d.reference),raw=Number(d.amount),amount=Math.round(raw*100);
-      if(!Number.isFinite(raw)||!Number.isSafeInteger(amount)||!(amount>0))fail('invalid-argument','Bad amount');
+      const seller=id(d?.sellerUid),reference=id(d.reference),amount=rupeesToPaise(d.amount);
       const ref=db.doc('payouts/'+reference),lock=db.doc('payoutLocks/'+seller);
       await t.get(lock);
       if((await t.get(ref)).exists)fail('already-exists','This reference is already recorded');
