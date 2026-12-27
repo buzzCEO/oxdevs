@@ -74,7 +74,15 @@ exports.phonepeWebhook=onRequest({secrets:[...SECRETS,...HOOKS]},async(req,res)=
   if(typeof id!=='string'||!/^ox_[\w-]{1,60}$/.test(id))return res.status(400).end();
   try{
     if(!(await db.doc('orders/'+id).get()).exists)return res.status(404).end();
-    await db.collection('phonepeWebhookEvents').add({merchantOrderId:id,receivedAt:Date.now(),state:'queued'});
+    const eventId=crypto.createHash('sha256').update(JSON.stringify(req.body)).digest('hex');
+    const eventRef=db.doc('phonepeWebhookEvents/'+eventId);
+    try{
+      await eventRef.create({merchantOrderId:id,receivedAt:Date.now(),state:'queued'});
+    }catch(e){
+      // PhonePe may retry the same payload; acknowledge an already-queued event.
+      if(e.code===6||e.code==='already-exists')return res.status(200).end();
+      throw e;
+    }
     return res.status(200).end();
   }catch(e){console.error('Webhook queue failed',e);return res.status(500).end()}
 });
