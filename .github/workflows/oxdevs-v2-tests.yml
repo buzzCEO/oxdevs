@@ -26,6 +26,10 @@ jobs:
           node --check public/app.js
           node --check tests/payments.test.js
           node --check tests/ops.test.js
+      - name: Install backend dependencies and audit production packages
+        run: |
+          npm ci --prefix functions
+          npm audit --prefix functions --omit=dev
       - name: Run payment and operations tests
         run: node --test tests/payments.test.js tests/ops.test.js
       - name: Verify Netlify frontend build configuration
@@ -56,4 +60,5 @@ jobs:
       - name: Run Firestore and Storage emulator rules tests
         run: |
           npm install
+          npm audit
           npm test
