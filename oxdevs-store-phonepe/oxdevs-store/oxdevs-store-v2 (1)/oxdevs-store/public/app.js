@@ -69,7 +69,7 @@ document.addEventListener('click',e=>{const t=e.target,d=t.dataset;run(async()=>
  if(d.get){location.href=(await call('getDownload',{productId:d.get})).url}
  if(d.buy){if(!user)return alert('Sign in first');await buy(d.buy,t)}
  if(d.refund){const reason=prompt('Why do you want a refund?');if(reason){await call('requestRefund',{orderId:d.refund,reason});await render()}}
- if(d.ok||d.no){const text=prompt(d.ok?'Refund EVERY listed payment transaction in PhonePe first, then enter all refund references':'Reason for rejecting');if(text){await call('resolveRefund',{orderId:d.ok||d.no,approve:!!d.ok,text});await render()}}
+ if(d.ok||d.no){const text=prompt(d.ok?'Refund EVERY listed payment transaction in PhonePe first, then enter the references separated by commas':'Reason for rejecting');if(text){const references=d.ok?text.split(',').map(x=>x.trim()).filter(Boolean):[];await call('resolveRefund',{orderId:d.ok||d.no,approve:!!d.ok,text,references});await render()}}
  if(d.pay){const amount=prompt('Amount already paid (₹)'),reference=amount&&prompt('Bank or UPI reference (letters and numbers)');if(reference){await call('recordPayout',{sellerUid:d.pay,amount,reference});await render()}}
  if(d.set){await call('adminSetProduct',{productId:d.set,patch:{status:d.s}});await load();await render()}
  if(d.edit){const p=items.find(x=>x.id===d.edit);if(!p)return;const name=prompt('Product name',p.name);if(name===null)return;const price=prompt('Price in INR',String(p.price));if(price===null)return;const desc=prompt('Description',p.desc);if(desc===null)return;await call('adminSetProduct',{productId:d.edit,patch:{name:name.trim(),price:Number(price),desc:desc.trim()}});await load();await render()}
