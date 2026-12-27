@@ -1,0 +1,48 @@
+name: OX DEVS V2 checks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [oxdevs/production-hardening]
+
+jobs:
+  node-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: oxdevs-store-phonepe/oxdevs-store/oxdevs-store-v2 (1)/oxdevs-store
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax-check backend and tests
+        run: |
+          node --check functions/index.js
+          node --check functions/ops.js
+          node --check functions/payments/core.js
+          node --check functions/payments/phonepe.js
+          node --check tests/payments.test.js
+          node --check tests/ops.test.js
+      - name: Run payment and operations tests
+        run: node --test tests/payments.test.js tests/ops.test.js
+
+  firebase-rules:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: oxdevs-store-phonepe/oxdevs-store/oxdevs-store-v2 (1)/oxdevs-store/tests/rules
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Run Firestore and Storage emulator rules tests
+        run: |
+          npm install
+          npm test
