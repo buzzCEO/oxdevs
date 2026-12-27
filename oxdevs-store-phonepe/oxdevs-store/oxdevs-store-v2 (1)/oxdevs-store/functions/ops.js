@@ -4,6 +4,30 @@ module.exports=(db,fail)=>{
   const note=v=>typeof v==='string'&&v.trim()&&v.length<=500?v.trim():fail('invalid-argument','Please give a short reason or reference');
   const log=(t,action,target,by,extra={})=>t.set(db.collection('audit').doc(),{action,target,by,at:Date.now(),...extra});
   return {
+    adminSetProduct:(by,d)=>db.runTransaction(async t=>{
+      const productId=id(d?.productId),ref=db.doc('products/'+productId),p=(await t.get(ref)).data();
+      if(!p)fail('not-found','Product not found');
+      const patch=d.patch||{},allowed=['name','seller','cat','desc','price','status'];
+      if(!patch||typeof patch!=='object'||Object.keys(patch).some(k=>!allowed.includes(k)))fail('invalid-argument','Invalid product changes');
+      const next={...p,...patch};
+      if(typeof next.name!=='string'||!next.name.trim()||next.name.length>60||
+         typeof next.seller!=='string'||!next.seller.trim()||next.seller.length>40||
+         typeof next.desc!=='string'||next.desc.length>2000||
+         !['Systems','Models','VFX','Animations','UI','Bundles','Lifetime'].includes(next.cat)||
+         !Number.isInteger(next.price)||next.price<0||next.price>500000||
+         !['pending','live','hidden'].includes(next.status))fail('invalid-argument','Product details are invalid');
+      t.update(ref,patch);
+      log(t,'product_updated',productId,by,{fields:Object.keys(patch)});
+    }),
+    adminSetSellerStatus:(by,d)=>db.runTransaction(async t=>{
+      const email=typeof d?.email==='string'?d.email.trim().toLowerCase():'';
+      if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))fail('invalid-argument','Invalid seller email');
+      if(!['active','suspended'].includes(d.status))fail('invalid-argument','Invalid seller status');
+      const ref=db.doc('sellers/'+email),old=(await t.get(ref)).data();
+      if(!old)fail('not-found','Seller invitation not found');
+      t.set(ref,{...old,status:d.status,updatedAt:Date.now()});
+      log(t,d.status==='suspended'?'seller_suspended':'seller_reinstated',email,by);
+    }),
     requestRefund:(uid,d)=>db.runTransaction(async t=>{
       const orderId=id(d?.orderId),reason=note(d.reason),ref=db.doc('refunds/'+orderId),oref=db.doc('orders/'+orderId);
       const o=(await t.get(oref)).data();
