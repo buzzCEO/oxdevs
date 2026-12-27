@@ -1,0 +1,15 @@
+# Netlify hosts the website only. Sign-in, database, files and functions stay on Firebase.
+[build]
+  command = "node scripts/build-config.js"
+  publish = "public"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# Pages use #hash routes, so no rewrite rules are needed.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "strict-origin-when-cross-origin"
