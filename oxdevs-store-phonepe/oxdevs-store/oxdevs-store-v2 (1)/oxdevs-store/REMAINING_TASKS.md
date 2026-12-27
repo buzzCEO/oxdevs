@@ -28,7 +28,7 @@ The hardening branch is still **not production-ready**. The list below distingui
 ## Product and security work still outstanding
 
 - App Check enforcement and abuse/rate limits for callable functions, tickets, and upload endpoints.
-- Upload-content validation beyond extension/MIME metadata (file signatures, malware scanning policy, safe archive handling, quotas).
+- Malware scanning and deeper archive inspection; current server-side upload checks validate basic file signatures and size only, not malicious contents. Add quotas and abuse controls.
 - Full support tickets: categories, replies, attachments, assignment, status/closure, and moderation.
 - Legal pages: terms, privacy, refund policy, seller agreement, IP/takedown and prohibited-content rules; legal review by the responsible adult.
 - Complete founder dashboard, payment lookup/reconciliation, account-management workflows and data export.
