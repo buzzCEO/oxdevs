@@ -66,7 +66,7 @@ exports.verifyPayment=onCall({secrets:SECRETS},async({auth,data})=>{
 exports.phonepeWebhook=onRequest({secrets:[...SECRETS,...HOOKS]},async(req,res)=>{
   if(req.method!=='POST'||!phonepe.validHook(...HOOKS.map(x=>x.value()),req.get('authorization')))return res.status(401).end();
   const id=req.body?.payload?.merchantOrderId;
-  if(typeof id!=='string'||!/^ox_[\\w-]{1,60}$/.test(id))return res.status(400).end();
+  if(typeof id!=='string'||!/^ox_[\w-]{1,60}$/.test(id))return res.status(400).end();
   try{
     if(!(await db.doc('orders/'+id).get()).exists)return res.status(404).end();
     await db.collection('phonepeWebhookEvents').add({merchantOrderId:id,receivedAt:Date.now(),state:'queued'});
