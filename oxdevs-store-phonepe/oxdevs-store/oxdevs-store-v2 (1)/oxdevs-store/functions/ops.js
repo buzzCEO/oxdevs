@@ -17,6 +17,7 @@ module.exports=(db,fail)=>{
       if(!p)fail('not-found','Product not found');
       const patch=d.patch||{},allowed=['name','seller','cat','desc','price','status'];
       if(!patch||typeof patch!=='object'||Object.keys(patch).some(k=>!allowed.includes(k)))fail('invalid-argument','Invalid product changes');
+      if(patch.status==='live'&&p.assetValidation!=='passed')fail('failed-precondition','Product files have not passed server-side validation yet');
       const next={...p,...patch};
       if(typeof next.name!=='string'||!next.name.trim()||next.name.length>60||
          typeof next.seller!=='string'||!next.seller.trim()||next.seller.length>40||
