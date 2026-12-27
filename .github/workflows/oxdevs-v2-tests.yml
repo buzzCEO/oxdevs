@@ -53,12 +53,12 @@ jobs:
       - name: Package clean Netlify deployment ZIP
         run: |
           rm -f public/firebase-config.json
-          zip -qr "$GITHUB_WORKSPACE/oxdevs-store-v2-netlify.zip" . -x "*/node_modules/*" "node_modules/*" ".git/*"
+          zip -qr "$RUNNER_TEMP/oxdevs-store-v2-netlify.zip" . -x "*/node_modules/*" "node_modules/*" ".git/*" "*.zip"
       - name: Upload Netlify deployment ZIP
         uses: actions/upload-artifact@v4
         with:
           name: oxdevs-store-v2-netlify
-          path: oxdevs-store-v2-netlify.zip
+          path: ${{ runner.temp }}/oxdevs-store-v2-netlify.zip
           retention-days: 7
 
   firebase-rules:
