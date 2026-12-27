@@ -113,7 +113,8 @@ exports.validateProductAsset=onDocumentCreated({document:'products/{productId}',
     await reject(e.message||'Asset validation failed');
   }
 });
-\nexports.getDownload=onCall(async({auth,data})=>{
+
+exports.getDownload=onCall(async({auth,data})=>{
   const id=str(data?.productId),p=await product(id),uid=auth?.uid;
   let ok=(p.status==='live'&&p.price===0)||(!!uid&&uid===p.sellerUid)||(auth?.token.email===OWNER&&auth.token.email_verified===true);
   if(!ok&&uid)ok=await owns(uid,id)||(p.official===true&&await hasPass(uid));
