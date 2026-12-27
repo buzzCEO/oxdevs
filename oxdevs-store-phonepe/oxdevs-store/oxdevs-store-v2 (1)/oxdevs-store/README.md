@@ -76,6 +76,8 @@ The PhonePe webhook endpoint is the deployed `phonepeWebhook` function URL. Conf
 
 Refunds are currently manual. The merchant account holder must complete each refund in PhonePe before the founder records the refund reference in OX DEVS. Never approve a refund record before the provider refund has actually succeeded.
 
+New product submissions are checked server-side for file extension, size, object ownership/path, and basic binary signatures for Roblox models, XML models, ZIP archives, and cover images. A product cannot be approved for sale until this check passes. **This is not antivirus or malware scanning** and does not prove an archive is safe; add a malware-scanning pipeline and manual content review before accepting public seller uploads.
+
 ## 4. Tests
 
 From this directory:
