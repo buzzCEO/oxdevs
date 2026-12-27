@@ -1,6 +1,6 @@
 // Refunds and payouts. Money is compared in paise; founder actions are audited transactionally.
 module.exports=(db,fail)=>{
-  const id=v=>typeof v==='string'&&/^[\\w-]{1,128}$/.test(v)?v:fail('invalid-argument','Bad request');
+  const id=v=>typeof v==='string'&&/^[\w-]{1,128}$/.test(v)?v:fail('invalid-argument','Bad request');
   const note=v=>typeof v==='string'&&v.trim()&&v.length<=500?v.trim():fail('invalid-argument','Please give a short reason or reference');
   const log=(t,action,target,by,extra={})=>t.set(db.collection('audit').doc(),{action,target,by,at:Date.now(),...extra});
   return {
@@ -21,7 +21,7 @@ module.exports=(db,fail)=>{
     }),
     adminSetSellerStatus:(by,d)=>db.runTransaction(async t=>{
       const email=typeof d?.email==='string'?d.email.trim().toLowerCase():'';
-      if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))fail('invalid-argument','Invalid seller email');
+      if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))fail('invalid-argument','Invalid seller email');
       if(!['active','suspended'].includes(d.status))fail('invalid-argument','Invalid seller status');
       const ref=db.doc('sellers/'+email),old=(await t.get(ref)).data();
       if(!old&&d.status!=='active')fail('not-found','Seller invitation not found');
