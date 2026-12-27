@@ -1,10 +1,11 @@
 const V='https://www.gstatic.com/firebasejs/10.12.2/firebase-';
 const stop=m=>{document.querySelector('#app').innerHTML=`<h2>${m}</h2>`;throw new Error(m)};
-const [{initializeApp},A,F,S,Fn]=await Promise.all(['app','auth','firestore','storage','functions'].map(n=>import(V+n+'.js'))).catch(()=>stop('Could not load the site. Check your connection and reload.'));
+const [{initializeApp},A,F,S,Fn,AC]=await Promise.all(['app','auth','firestore','storage','functions','app-check'].map(n=>import(V+n+'.js'))).catch(()=>stop('Could not load the site. Check your connection and reload.'));
 // Netlify serves firebase-config.json (written at build time); Firebase Hosting serves init.json itself.
 async function config(){for(const u of ['/firebase-config.json','/__/firebase/init.json'])try{const r=await fetch(u);if(r.ok){const c=await r.json();if(c.apiKey&&c.projectId)return c}}catch{}
  stop('Site setup is incomplete: the Firebase config is missing.')}
-const app=initializeApp(await config());
+const cfg=await config(),app=initializeApp(cfg);
+if(cfg.appCheckSiteKey)AC.initializeAppCheck(app,{provider:new AC.ReCaptchaV3Provider(cfg.appCheckSiteKey),isTokenAutoRefreshEnabled:true});
 const auth=A.getAuth(app),db=F.getFirestore(app),st=S.getStorage(app),call=(n,d)=>Fn.httpsCallable(Fn.getFunctions(app),n)(d).then(r=>r.data);
 const OWNER='prototypeofficial12ka4@gmail.com',$=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
 let user,boss,seller,items=[],cat='All',q='',sort='new',ready=false,view=0;
