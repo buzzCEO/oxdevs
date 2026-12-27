@@ -17,7 +17,12 @@ const owns=async(uid,productId)=>(await db.doc(`purchases/${uid}_${productId}`).
 // A lifetime pass (any purchased product in the Lifetime category) covers every official product.
 async function hasPass(uid){
   const mine=await db.collection('purchases').where('uid','==',uid).get();
-  for(const d of mine.docs)if((await db.doc('products/'+d.data().productId).get()).data()?.cat==='Lifetime')return true;
+  for(const d of mine.docs){
+    const purchase=d.data();
+    if(purchase.cat==='Lifetime')return true;
+    // Legacy purchases may predate the category snapshot; retain their existing entitlement.
+    if(!purchase.cat&&(await db.doc('products/'+purchase.productId).get()).data()?.cat==='Lifetime')return true;
+  }
   return false;
 }
 // Removing someone from the sellers list also stops new sales of their products.
