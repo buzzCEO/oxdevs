@@ -1,7 +1,7 @@
 rules_version = '2';
 service cloud.firestore { match /databases/{db}/documents {
   function boss() { return request.auth != null && request.auth.token.email == 'prototypeofficial12ka4@gmail.com' && request.auth.token.email_verified; }
-  function seller() { return boss() || (request.auth != null && request.auth.token.email_verified && exists(/databases/$(db)/documents/sellers/$(request.auth.token.email))); }
+  function seller() { return boss() || (request.auth != null && request.auth.token.email_verified && exists(/databases/$(db)/documents/sellers/$(request.auth.token.email)) && get(/databases/$(db)/documents/sellers/$(request.auth.token.email)).data.status != 'suspended'); }
   function mine(f) { return request.auth != null && resource.data[f] == request.auth.uid; }
   function text(v, max) { return v is string && v.size() > 0 && v.size() <= max; }
   function validProduct(d) {
@@ -20,11 +20,12 @@ service cloud.firestore { match /databases/{db}/documents {
       && request.resource.data.path == 'files/' + request.auth.uid + '/' + id
       && request.resource.data.official == boss()
       && (boss() || (request.resource.data.status == 'pending' && request.resource.data.cat != 'Lifetime'));
-    allow update, delete: if boss();
+    // Founder mutations go through audited callable functions (Admin SDK bypasses rules).
+    allow update, delete: if false;
   }
-  match /sellers/{email} { allow read: if boss() || (request.auth != null && request.auth.token.email == email); allow write: if boss(); }
+  match /sellers/{email} { allow read: if boss() || (request.auth != null && request.auth.token.email == email); allow write: if false; }
   match /purchases/{id} { allow read: if mine('uid') || mine('sellerUid') || boss(); }
-  match /orders/{id} { allow read: if boss(); }
+  match /orders/{id} { allow read: if boss() || mine('uid'); }
   match /refunds/{id} { allow read: if mine('uid') || boss(); }
   match /payouts/{id} { allow read: if mine('sellerUid') || boss(); }
   match /audit/{id} { allow read: if boss(); }
