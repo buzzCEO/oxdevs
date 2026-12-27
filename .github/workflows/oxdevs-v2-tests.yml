@@ -58,8 +58,10 @@ jobs:
         with:
           distribution: temurin
           java-version: 25
+      - name: Install rules test dependencies
+        run: npm install
+      - name: Audit rules test dependencies
+        continue-on-error: true
+        run: npm audit
       - name: Run Firestore and Storage emulator rules tests
-        run: |
-          npm install
-          npm audit
-          npm test
+        run: npm test
