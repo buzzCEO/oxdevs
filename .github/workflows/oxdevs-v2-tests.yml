@@ -23,10 +23,21 @@ jobs:
           node --check functions/ops.js
           node --check functions/payments/core.js
           node --check functions/payments/phonepe.js
+          node --check public/app.js
           node --check tests/payments.test.js
           node --check tests/ops.test.js
       - name: Run payment and operations tests
         run: node --test tests/payments.test.js tests/ops.test.js
+      - name: Verify Netlify frontend build configuration
+        env:
+          FIREBASE_API_KEY: ci-placeholder
+          FIREBASE_AUTH_DOMAIN: ci-placeholder.firebaseapp.com
+          FIREBASE_PROJECT_ID: demo-oxdevs
+          FIREBASE_STORAGE_BUCKET: demo-oxdevs.appspot.com
+          FIREBASE_APP_ID: ci-placeholder
+        run: |
+          node scripts/build-config.js
+          test -s public/firebase-config.json
 
   firebase-rules:
     runs-on: ubuntu-latest
