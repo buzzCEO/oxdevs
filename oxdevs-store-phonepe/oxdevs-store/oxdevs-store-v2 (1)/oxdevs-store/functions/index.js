@@ -1,4 +1,5 @@
 const {onCall,onRequest,HttpsError}=require('firebase-functions/v2/https');
+const {onDocumentCreated}=require('firebase-functions/v2/firestore');
 const {setGlobalOptions}=require('firebase-functions/v2');
 const {defineSecret}=require('firebase-functions/params');
 const admin=require('firebase-admin'),crypto=require('crypto');
@@ -61,13 +62,27 @@ exports.verifyPayment=onCall({secrets:SECRETS},async({auth,data})=>{
   try{return {status:await confirm(orderId)}}
   catch(e){console.error('PhonePe status failed',e);fail('unavailable','Could not confirm the payment yet')}
 });
+// Acknowledge valid webhooks after durably queuing them; do not wait for PhonePe's status API.
 exports.phonepeWebhook=onRequest({secrets:[...SECRETS,...HOOKS]},async(req,res)=>{
   if(req.method!=='POST'||!phonepe.validHook(...HOOKS.map(x=>x.value()),req.get('authorization')))return res.status(401).end();
   const id=req.body?.payload?.merchantOrderId;
-  if(typeof id!=='string'||!/^ox_[\w-]{1,60}$/.test(id))return res.status(400).end();
-  try{if((await db.doc('orders/'+id).get()).exists)await confirm(id)}
-  catch(e){console.error('Webhook processing failed',e);return res.status(500).end()}
-  res.end();
+  if(typeof id!=='string'||!/^ox_[\\w-]{1,60}$/.test(id))return res.status(400).end();
+  try{
+    if(!(await db.doc('orders/'+id).get()).exists)return res.status(404).end();
+    await db.collection('phonepeWebhookEvents').add({merchantOrderId:id,receivedAt:Date.now(),state:'queued'});
+    return res.status(200).end();
+  }catch(e){console.error('Webhook queue failed',e);return res.status(500).end()}
+});
+exports.processPhonepeWebhook=onDocumentCreated({document:'phonepeWebhookEvents/{eventId}',retry:true},async event=>{
+  const ref=event.data.ref,data=event.data.data();
+  try{
+    await confirm(data.merchantOrderId);
+    await ref.update({state:'processed',processedAt:Date.now()});
+  }catch(e){
+    console.error('Queued webhook processing failed',e);
+    await ref.update({state:'failed',lastError:String(e.message||e).slice(0,300),failedAt:Date.now()});
+    throw e;
+  }
 });
 exports.getDownload=onCall(async({auth,data})=>{
   const id=str(data?.productId),p=await product(id),uid=auth?.uid;
