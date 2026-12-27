@@ -12,8 +12,17 @@ async function headers(c){
   const t=await json(url,{method:'POST',body:new URLSearchParams({client_id:c.id,client_version:c.version,client_secret:c.secret,grant_type:'client_credentials'})});
   return {'Content-Type':'application/json',Authorization:'O-Bearer '+t.access_token};
 }
-exports.create=async(c,merchantOrderId,amount,redirectUrl)=>json(base()+'/checkout/v2/pay',{method:'POST',headers:await headers(c),
-  body:JSON.stringify({merchantOrderId,amount:amount*100,paymentFlow:{type:'PG_CHECKOUT',merchantUrls:{redirectUrl}}})});
+exports.create=async(c,merchantOrderId,amount,redirectUrl)=>{
+  const result=await json(base()+'/checkout/v2/pay',{method:'POST',headers:await headers(c),
+    body:JSON.stringify({merchantOrderId,amount:amount*100,paymentFlow:{type:'PG_CHECKOUT',merchantUrls:{redirectUrl}}})});
+  let target;
+  try{target=new URL(result.redirectUrl)}catch{throw new Error('PhonePe returned an invalid checkout URL')}
+  if(typeof result.orderId!=='string'||!result.orderId||result.orderId.length>128||
+     !/^[A-Za-z0-9_-]+$/.test(result.orderId)||target.protocol!=='https:'||
+     !(target.hostname==='phonepe.com'||target.hostname.endsWith('.phonepe.com')))
+    throw new Error('PhonePe returned an invalid checkout response');
+  return result;
+};
 exports.status=async(c,id)=>json(`${base()}/checkout/v2/order/${id}/status?details=true`,{headers:await headers(c)});
 exports.validHook=(user,pass,header)=>{
   if(!user||!pass)return false;
