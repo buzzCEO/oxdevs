@@ -53,6 +53,13 @@ Configure these public Firebase web-app values as Netlify environment variables:
 
 These are Firebase web configuration values, not PhonePe secrets. Never put PhonePe credentials or service-account keys in frontend files, Git, or Netlify's public build output.
 
+### App Check (required before production)
+1. Register the web app in Firebase App Check and create a reCAPTCHA Enterprise site key for the exact Netlify domain(s).
+2. Add `FIREBASE_APP_CHECK_SITE_KEY` to Netlify's build environment. It is a public site key, not a secret.
+3. Set `ENFORCE_APP_CHECK=true` in the Functions environment only after the frontend is deployed with that site key.
+4. Enable App Check enforcement for Firestore and Storage in Firebase Console after verifying legitimate traffic.
+5. Confirm callable requests work and requests without valid App Check tokens are rejected. Do not enable enforcement before the provider is configured on the deployed frontend.
+
 ## 3. PhonePe sandbox configuration
 
 Create `functions/.env` locally from `functions/.env.example` and set `SITE_URL` to the exact HTTPS Netlify site URL. Keep `PHONEPE_ENV=sandbox`.
