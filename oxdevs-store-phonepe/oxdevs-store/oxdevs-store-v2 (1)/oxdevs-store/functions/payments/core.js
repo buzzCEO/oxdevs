@@ -8,6 +8,13 @@ function completedPayments(s){
   }
   return out;
 }
+function paise(value){
+  if(Number.isSafeInteger(value)&&value>=0)return value;
+  if(typeof value==='string'&&/^\\d+$/.test(value)){
+    const n=Number(value);if(Number.isSafeInteger(n))return n;
+  }
+  return null;
+}
 function check(o,s){
   if(!o||!s||s.orderId!==o.providerOrderId)return 'mismatch';
   if(s.state==='FAILED')return 'failed';
