@@ -1,0 +1,40 @@
+rules_version = '2';
+service cloud.firestore { match /databases/{db}/documents {
+  function boss() { return request.auth != null && request.auth.token.email == 'prototypeofficial12ka4@gmail.com' && request.auth.token.email_verified; }
+  function seller() { return boss() || (request.auth != null && request.auth.token.email_verified && exists(/databases/$(db)/documents/sellers/$(request.auth.token.email))); }
+  function mine(f) { return request.auth != null && resource.data[f] == request.auth.uid; }
+  function text(v, max) { return v is string && v.size() > 0 && v.size() <= max; }
+  function validProduct(d) {
+    return d.keys().hasOnly(['name','seller','cat','desc','price','cover','path','sellerUid','official','status','created'])
+      && d.keys().hasAll(['name','seller','cat','desc','price','cover','path','sellerUid','official','status','created'])
+      && text(d.name, 60) && text(d.seller, 40) && text(d.desc, 2000)
+      && d.cat in ['Systems','Models','VFX','Animations','UI','Bundles','Lifetime']
+      && d.price is int && d.price >= 0 && d.price <= 500000
+      && d.cover is string && d.cover.matches('https://firebasestorage[.]googleapis[.]com/.*')
+      && d.created is int && d.created <= request.time.toMillis() + 86400000;
+  }
+  match /products/{id} {
+    allow read: if resource.data.status == 'live' || mine('sellerUid') || boss();
+    allow create: if seller() && id.matches('[A-Za-z0-9]{20}') && validProduct(request.resource.data)
+      && request.resource.data.sellerUid == request.auth.uid
+      && request.resource.data.path == 'files/' + request.auth.uid + '/' + id
+      && request.resource.data.official == boss()
+      && (boss() || (request.resource.data.status == 'pending' && request.resource.data.cat != 'Lifetime'));
+    allow update, delete: if boss();
+  }
+  match /sellers/{email} { allow read: if boss() || (request.auth != null && request.auth.token.email == email); allow write: if boss(); }
+  match /purchases/{id} { allow read: if mine('uid') || mine('sellerUid') || boss(); }
+  match /orders/{id} { allow read: if boss(); }
+  match /refunds/{id} { allow read: if mine('uid') || boss(); }
+  match /payouts/{id} { allow read: if mine('sellerUid') || boss(); }
+  match /audit/{id} { allow read: if boss(); }
+  match /tickets/{id} {
+    allow create: if request.auth != null
+      && request.resource.data.keys().hasOnly(['uid','email','text','createdAt'])
+      && request.resource.data.uid == request.auth.uid
+      && request.resource.data.email == request.auth.token.email
+      && text(request.resource.data.text, 1000)
+      && (!('createdAt' in request.resource.data) || request.resource.data.createdAt is int);
+    allow read: if boss();
+  }
+}}

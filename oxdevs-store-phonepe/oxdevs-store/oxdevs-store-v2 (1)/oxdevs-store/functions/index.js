@@ -1,0 +1,90 @@
+const {onCall,onRequest,HttpsError}=require('firebase-functions/v2/https');
+const {setGlobalOptions}=require('firebase-functions/v2');
+const {defineSecret}=require('firebase-functions/params');
+const admin=require('firebase-admin'),crypto=require('crypto');
+const phonepe=require('./payments/phonepe'),{settle}=require('./payments/core');
+admin.initializeApp();const db=admin.firestore();
+setGlobalOptions({maxInstances:5}); // caps runaway cost
+const OWNER='prototypeofficial12ka4@gmail.com',FEE=0.10;
+const SECRETS=['ID','SECRET','VERSION'].map(n=>defineSecret('PHONEPE_CLIENT_'+n));
+const HOOKS=['USER','PASS'].map(n=>defineSecret('PHONEPE_WEBHOOK_'+n));
+const creds=()=>{const [id,secret,version]=SECRETS.map(x=>x.value());return {id,secret,version}};
+const fail=(c,m)=>{throw new HttpsError(c,m)};
+const str=v=>typeof v==='string'&&/^[\w-]{1,128}$/.test(v)?v:fail('invalid-argument','Bad request');
+const product=async id=>(await db.doc('products/'+str(id)).get()).data()||fail('not-found','Product not found');
+const owns=async(uid,productId)=>(await db.doc(`purchases/${uid}_${productId}`).get()).exists;
+// A lifetime pass (any purchased product in the Lifetime category) covers every official product.
+async function hasPass(uid){
+  const mine=await db.collection('purchases').where('uid','==',uid).get();
+  for(const d of mine.docs)if((await db.doc('products/'+d.data().productId).get()).data()?.cat==='Lifetime')return true;
+  return false;
+}
+// Removing someone from the sellers list also stops new sales of their products.
+async function approved(p){
+  if(p.official)return true;
+  const email=(await admin.auth().getUser(p.sellerUid).catch(e=>{console.error('Seller lookup failed',e);return null}))?.email;
+  return !!email&&(await db.doc('sellers/'+email.toLowerCase()).get()).exists;
+}
+exports.createOrder=onCall({secrets:SECRETS},async({auth,data})=>{
+  if(!auth)fail('unauthenticated','Sign in first');
+  const id=str(data?.productId),p=await product(id);
+  if(p.status!=='live'||!Number.isInteger(p.price)||p.price<1)fail('failed-precondition','Not for sale');
+  if(!await approved(p))fail('failed-precondition','Not for sale');
+  if(p.sellerUid===auth.uid)fail('failed-precondition','This is your own product');
+  if(await owns(auth.uid,id))fail('already-exists','You already own this');
+  if(p.official&&await hasPass(auth.uid))fail('already-exists','Your lifetime pass already includes this');
+  const site=process.env.SITE_URL;
+  if(!/^https:\/\//.test(site||''))fail('failed-precondition','Checkout is not configured');
+  // At most one new checkout per user every 10 seconds.
+  const limit=db.doc('limits/'+auth.uid);
+  await db.runTransaction(async t=>{
+    if(Date.now()-((await t.get(limit)).data()?.at||0)<10000)fail('resource-exhausted','Please wait a few seconds');
+    t.set(limit,{at:Date.now()});
+  });
+  const orderId='ox_'+crypto.randomUUID(),ref=db.doc('orders/'+orderId);
+  await ref.set({uid:auth.uid,productId:id,name:p.name,cat:p.cat,amount:p.price,currency:'INR',provider:'phonepe',sellerUid:p.sellerUid,official:p.official===true,status:'created',createdAt:Date.now()});
+  try{
+    const r=await phonepe.create(creds(),orderId,p.price,site+'/?order='+orderId);
+    await ref.update({providerOrderId:r.orderId,status:'pending'});
+    return {orderId,redirectUrl:r.redirectUrl};
+  }catch(e){console.error('PhonePe create failed',e);fail('unavailable','Could not start checkout. Please try again.')}
+});
+// Access is decided only by PhonePe's status API, never by the redirect or webhook body.
+async function confirm(orderId){
+  return settle(db,orderId,await phonepe.status(creds(),orderId));
+}
+exports.verifyPayment=onCall({secrets:SECRETS},async({auth,data})=>{
+  if(!auth)fail('unauthenticated','Sign in first');
+  const orderId=str(data?.orderId),o=(await db.doc('orders/'+orderId).get()).data();
+  if(!o||o.uid!==auth.uid)fail('permission-denied','This order is not yours');
+  try{return {status:await confirm(orderId)}}
+  catch(e){console.error('PhonePe status failed',e);fail('unavailable','Could not confirm the payment yet')}
+});
+exports.phonepeWebhook=onRequest({secrets:[...SECRETS,...HOOKS]},async(req,res)=>{
+  if(req.method!=='POST'||!phonepe.validHook(...HOOKS.map(x=>x.value()),req.get('authorization')))return res.status(401).end();
+  const id=req.body?.payload?.merchantOrderId;
+  if(typeof id!=='string'||!/^ox_[\w-]{1,60}$/.test(id))return res.status(400).end();
+  try{if((await db.doc('orders/'+id).get()).exists)await confirm(id)}
+  catch(e){console.error('Webhook processing failed',e);return res.status(500).end()}
+  res.end();
+});
+exports.getDownload=onCall(async({auth,data})=>{
+  const id=str(data?.productId),p=await product(id),uid=auth?.uid;
+  let ok=(p.status==='live'&&p.price===0)||(!!uid&&uid===p.sellerUid)||(auth?.token.email===OWNER&&auth.token.email_verified===true);
+  if(!ok&&uid)ok=await owns(uid,id)||(p.official===true&&await hasPass(uid));
+  if(!ok)fail('permission-denied','Buy this product first');
+  const file=admin.storage().bucket().file(p.path);
+  if(!(await file.exists())[0])fail('not-found','The file for this product is missing. Please contact support.');
+  // Always force a download, keeping the original file name.
+  const [meta]=await file.getMetadata(),name=/filename="([\w.-]+)"/.exec(meta.contentDisposition||'')?.[1]||id;
+  const [url]=await file.getSignedUrl({action:'read',expires:Date.now()+600000,responseDisposition:`attachment; filename="${name}"`});
+  return {url};
+});
+
+const ops=require('./ops')(db,fail);
+for(const name of ['requestRefund','resolveRefund','recordPayout'])exports[name]=onCall(async({auth,data})=>{
+  if(!auth)fail('unauthenticated','Sign in first');
+  if(name!=='requestRefund'&&!(auth.token.email===OWNER&&auth.token.email_verified===true))fail('permission-denied','Founder only');
+  await ops[name](name==='requestRefund'?auth.uid:auth.token.email,data);
+  return {ok:true};
+});

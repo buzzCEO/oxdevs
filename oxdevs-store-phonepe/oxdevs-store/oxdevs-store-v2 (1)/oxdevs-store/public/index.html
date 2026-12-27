@@ -1,0 +1,30 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OX DEVS</title><link rel="icon" href="favicon.png?v=2">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font:16px/1.55 Archivo,sans-serif;color:#121218;background:#fff}*{box-sizing:border-box}
+header{background:#121218;position:sticky;top:0;z-index:2}nav{display:flex;flex-wrap:wrap;gap:22px;align-items:center;max-width:1160px;margin:auto;padding:16px}
+nav a{color:#fff;text-decoration:none;font-weight:700}nav img{height:30px;display:block}nav .l{margin-right:auto}
+button,input,select,textarea{font:inherit;padding:10px 16px;border:1px solid #d9d9e0;border-radius:4px;background:#fff}
+button,.sign{cursor:pointer;font-weight:700}.go,.sign{background:#ff8a1f;border-color:#ff8a1f;color:#121218!important}
+.banner{background:#121218;padding:70px 20px;text-align:center}.banner img{width:min(620px,85%)}
+main{max-width:1160px;margin:auto;padding:20px 16px 80px}h1,h2{font-stretch:125%;font-weight:900}h1{font-size:clamp(2.2rem,6vw,4rem)}
+.bar,.tabs{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}.bar input{flex:1}.tabs button{transform:skewX(-14deg)}.tabs .on{background:#121218;color:#ff8a1f}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));gap:34px 26px}.grid a{color:inherit;text-decoration:none}
+.cover{width:100%;aspect-ratio:2/1;object-fit:cover;border-radius:6px 6px 6px 28px;background:#eee}
+form{display:grid;gap:12px;max-width:520px}.box{border:1px solid #d9d9e0;border-radius:8px;padding:16px;margin:12px 0;overflow-wrap:anywhere}
+.sign{display:flex;gap:10px;align-items:center;background:#fff;border:0;border-radius:999px;padding:9px 18px;transition:transform .2s,box-shadow .2s}
+nav .sign img{height:18px;pointer-events:none}.sign span{pointer-events:none}
+.sign:hover{transform:translateY(-2px);box-shadow:0 0 0 3px #ff8a1f}
+nav a{position:relative;transition:color .2s}nav a:not(.l)::after{content:"";position:absolute;left:0;right:0;bottom:-6px;height:3px;background:#ff8a1f;transform:scaleX(0);transition:transform .25s}
+nav a:hover{color:#ff8a1f}nav a:hover::after{transform:scaleX(1)}
+button{transition:translate .15s,box-shadow .2s}button:hover{translate:0 -2px;box-shadow:0 6px 14px #0002}button:active{translate:0 1px}
+.banner{background:radial-gradient(circle,#ffffff14 0 8px,#0000 9px) 0 0/36px 36px,radial-gradient(ellipse at 50% 120%,#ff8a1f66,#0000 65%),#121218;animation:studs 6s linear infinite}
+.banner img{animation:rise .9s cubic-bezier(.2,.8,.2,1) both}
+#app>*{animation:rise .5s ease both}#app>*:nth-child(2){animation-delay:.08s}#app>*:nth-child(3){animation-delay:.16s}#app>*:nth-child(n+4){animation-delay:.24s}
+.grid a{transition:translate .25s}.grid a:hover{translate:0 -8px}.cover{transition:box-shadow .25s}.grid a:hover .cover{box-shadow:0 16px 30px #0003}
+@keyframes studs{to{background-position:36px 36px,0 0}}@keyframes rise{from{opacity:0;transform:translateY(22px)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<header><nav><a class="l" href="#shop"><img src="logo.png" alt="OX DEVS"></a><a href="#shop">Shop</a><a href="#bundles">Bundles</a><a href="#lifetime">Lifetime</a><a href="#free">Free</a><a href="#support">Support</a><a href="#downloads">My downloads</a><a href="#sell">Sell</a><a href="#admin">Founder</a><button class="sign" id="auth"><img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt=""><span>Sign in with Google</span></button></nav></header>
+<div id="banner" class="banner"><img src="wordmark.png" alt="OX DEVS"></div><main id="app">Loading…</main>
+<script type="module" src="app.js"></script></html>
