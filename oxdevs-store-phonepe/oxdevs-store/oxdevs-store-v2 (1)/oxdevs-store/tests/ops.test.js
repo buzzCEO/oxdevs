@@ -19,8 +19,8 @@ test('only the buyer can request; approval revokes access and keeps history',asy
   const {d,ops}=setup();
   await assert.rejects(ops.requestRefund('x',{orderId:'a',reason:'broken'}),{code:'failed-precondition'});
   await ops.requestRefund('u',{orderId:'a',reason:'broken'});
-  await ops.resolveRefund('boss',{orderId:'a',approve:true,text:'ref1'});
-  assert.ok(!d.has('purchases/u_p'));assert.equal(d.get('orders/a').status,'refunded');assert.equal(d.get('refunds/a').purchase.fee,10);assert.deepEqual(d.get('refunds/a').paymentIds,['T','T2']);
+  await assert.rejects(ops.resolveRefund('boss',{orderId:'a',approve:true,text:'refund done',references:['ref1']}),{code:'invalid-argument'});\n  await ops.resolveRefund('boss',{orderId:'a',approve:true,text:'refund done',references:['ref1','ref2']});
+  assert.ok(!d.has('purchases/u_p'));assert.equal(d.get('orders/a').status,'refunded');assert.equal(d.get('refunds/a').purchase.fee,10);assert.deepEqual(d.get('refunds/a').paymentIds,['T','T2']);assert.deepEqual(d.get('refunds/a').refundReferences,['ref1','ref2']);
 });
 
 test('founder product edits are validated and audited',async()=>{
