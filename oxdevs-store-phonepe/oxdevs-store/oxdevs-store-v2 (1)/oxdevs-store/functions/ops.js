@@ -24,9 +24,9 @@ module.exports=(db,fail)=>{
       if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))fail('invalid-argument','Invalid seller email');
       if(!['active','suspended'].includes(d.status))fail('invalid-argument','Invalid seller status');
       const ref=db.doc('sellers/'+email),old=(await t.get(ref)).data();
-      if(!old)fail('not-found','Seller invitation not found');
-      t.set(ref,{...old,status:d.status,updatedAt:Date.now()});
-      log(t,d.status==='suspended'?'seller_suspended':'seller_reinstated',email,by);
+      if(!old&&d.status!=='active')fail('not-found','Seller invitation not found');
+      t.set(ref,{...(old||{}),status:d.status,updatedAt:Date.now(),...(old?{}:{added:Date.now(),invitedBy:by})});
+      log(t,!old?'seller_invited':d.status==='suspended'?'seller_suspended':'seller_reinstated',email,by);
     }),
     requestRefund:(uid,d)=>db.runTransaction(async t=>{
       const orderId=id(d?.orderId),reason=note(d.reason),ref=db.doc('refunds/'+orderId),oref=db.doc('orders/'+orderId);
