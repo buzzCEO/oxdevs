@@ -34,6 +34,10 @@ test('founder product edits are validated and audited',async()=>{
   assert.equal(d.get('products/p').name,'New');
   assert.ok([...d.values()].some(x=>x.action==='product_updated'));
   await assert.rejects(ops.adminSetProduct('boss',{productId:'p',patch:{price:-1}}),{code:'invalid-argument'});
+  await assert.rejects(ops.adminSetProduct('boss',{productId:'p',patch:{status:'live'}}),{code:'failed-precondition'});
+  d.set('products/p',{...d.get('products/p'),assetValidation:'passed'});
+  await ops.adminSetProduct('boss',{productId:'p',patch:{status:'live'}});
+  assert.equal(d.get('products/p').status,'live');
 });
 test('seller invite, suspension and reinstatement are audited',async()=>{
   const {d,ops}=setup();
