@@ -19,10 +19,10 @@ function check(o,s){
   if(!o||!s||s.orderId!==o.providerOrderId)return 'mismatch';
   if(s.state==='FAILED')return 'failed';
   if(s.state!=='COMPLETED')return 'pending';
-  const want=o.amount*100,payments=completedPayments(s);
-  if(!Number.isSafeInteger(want)||want<=0||s.amount!==want||
+  const want=o.amount*100,payments=completedPayments(s),reported=paise(s.amount);
+  if(!Number.isSafeInteger(want)||want<=0||reported!==want||
      (s.currency&&s.currency!==o.currency)||payments.length===0||
-     payments.some(p=>p.amount!==want))return 'mismatch';
+     payments.some(p=>paise(p.amount)!==want))return 'mismatch';
   return 'paid';
 }
 async function settle(db,id,s){
