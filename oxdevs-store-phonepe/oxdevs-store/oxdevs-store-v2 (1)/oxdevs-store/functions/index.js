@@ -3,7 +3,7 @@ const {onDocumentCreated}=require('firebase-functions/v2/firestore');
 const {setGlobalOptions}=require('firebase-functions/v2');
 const {defineSecret}=require('firebase-functions/params');
 const admin=require('firebase-admin'),crypto=require('crypto');
-const phonepe=require('./payments/phonepe'),{settle}=require('./payments/core');
+const phonepe=require('./payments/phonepe'),{settle}=require('./payments/core'),uploads=require('./uploads');
 admin.initializeApp();const db=admin.firestore();
 setGlobalOptions({maxInstances:5,enforceAppCheck:process.env.ENFORCE_APP_CHECK==='true'}); // enable App Check only after the frontend provider is configured
 const OWNER='prototypeofficial12ka4@gmail.com',FEE=0.10;
@@ -89,7 +89,31 @@ exports.processPhonepeWebhook=onDocumentCreated({document:'phonepeWebhookEvents/
     throw e;
   }
 });
-exports.getDownload=onCall(async({auth,data})=>{
+
+async function readPrefix(file){const [bytes]=await file.download({start:0,end:8191});return bytes}
+exports.validateProductAsset=onDocumentCreated({document:'products/{productId}',retry:true},async event=>{
+  const p=event.data.data(),productId=event.params.productId;
+  if(!p||p.assetValidation)return;
+  const reject=reason=>event.data.ref.update({status:'hidden',assetValidation:'rejected',assetValidationReason:String(reason).slice(0,240),validatedAt:Date.now()});
+  try{
+    if(typeof p.sellerUid!=='string'||p.path!==`files/${p.sellerUid}/${productId}`)throw new Error('Asset path does not match product owner and ID');
+    const bucket=admin.storage().bucket(),asset=bucket.file(p.path),[meta]=await asset.getMetadata();
+    const size=Number(meta.size),filename=uploads.filenameFromDisposition(meta.contentDisposition),extension=filename?.split('.').pop().toLowerCase();
+    if(!Number.isFinite(size)||size<=0||size>=200*1024*1024||!uploads.ASSET_TYPES.has(extension))throw new Error('Asset type or size is not allowed');
+    if(!uploads.validAsset(extension,await readPrefix(asset)))throw new Error('Asset file signature does not match its extension');
+    const coverPath=`covers/${p.sellerUid}/${productId}`,coverUrl=new URL(p.cover);
+    const objectPath=decodeURIComponent((coverUrl.pathname.split('/o/')[1]||''));
+    if(coverUrl.hostname!=='firebasestorage.googleapis.com'||objectPath!==coverPath)throw new Error('Cover URL does not match the product cover object');
+    const cover=bucket.file(coverPath),[coverMeta]=await cover.getMetadata(),coverSize=Number(coverMeta.size);
+    if(!Number.isFinite(coverSize)||coverSize<=0||coverSize>=5*1024*1024||!/^image\/(png|jpeg|webp|gif)$/.test(coverMeta.contentType||''))throw new Error('Cover type or size is not allowed');
+    if(!uploads.validImage(await readPrefix(cover)))throw new Error('Cover file signature does not match its image type');
+    await event.data.ref.update({assetValidation:'passed',validatedAt:Date.now(),assetValidationReason:admin.firestore.FieldValue.delete()});
+  }catch(e){
+    console.error('Product asset validation rejected',productId,e);
+    await reject(e.message||'Asset validation failed');
+  }
+});
+\nexports.getDownload=onCall(async({auth,data})=>{
   const id=str(data?.productId),p=await product(id),uid=auth?.uid;
   let ok=(p.status==='live'&&p.price===0)||(!!uid&&uid===p.sellerUid)||(auth?.token.email===OWNER&&auth.token.email_verified===true);
   if(!ok&&uid)ok=await owns(uid,id)||(p.official===true&&await hasPass(uid));
