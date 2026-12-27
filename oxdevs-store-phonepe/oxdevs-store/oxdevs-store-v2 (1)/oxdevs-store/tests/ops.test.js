@@ -14,6 +14,9 @@ test('payout cannot exceed balance or repeat a reference',async()=>{
   await pay(50,'r1');
   await assert.rejects(pay(10,'r1'),{code:'already-exists'});
   await assert.rejects(pay(41,'r2'),{code:'failed-precondition'});
+  await assert.rejects(pay('1e2','r3'),{code:'invalid-argument'});
+  await assert.rejects(pay('10.005','r4'),{code:'invalid-argument'});
+  await pay('10.55','r5');
 });
 test('only the buyer can request; approval revokes access and keeps history',async()=>{
   const {d,ops}=setup();
