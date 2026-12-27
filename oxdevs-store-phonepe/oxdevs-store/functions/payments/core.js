@@ -1,28 +1,77 @@
-// Provider-independent rules. Amounts are compared in paise.
-function check(o,s){
-  if(!o||!s||s.orderId!==o.providerOrderId)return 'mismatch';
-  if(s.state==='FAILED')return 'failed';
-  if(s.state!=='COMPLETED')return 'pending';
-  const want=o.amount*100,p=(s.paymentDetails||[]).find(x=>x.state==='COMPLETED');
-  if(s.amount!==want||(s.currency&&s.currency!==o.currency)||!p||p.amount!==want||!p.transactionId)return 'mismatch';
+// Provider-independent payment rules. PhonePe amounts are compared in paise.
+function completedPayments(snapshot){
+  return Array.isArray(snapshot?.paymentDetails)
+    ? snapshot.paymentDetails.filter(p=>p?.state==='COMPLETED' && typeof p.transactionId==='string' && p.transactionId.length>0)
+    : [];
+}
+function check(order,snapshot){
+  if(!order||!snapshot||snapshot.orderId!==order.providerOrderId)return 'mismatch';
+  if(snapshot.state==='FAILED')return 'failed';
+  if(snapshot.state!=='COMPLETED')return 'pending';
+  const expected=order.amount*100;
+  const completed=completedPayments(snapshot);
+  const matching=completed.some(p=>p.amount===expected);
+  if(snapshot.amount!==expected || (snapshot.currency && snapshot.currency!==order.currency) || !matching)return 'mismatch';
   return 'paid';
 }
-async function settle(db,id,s){
-  const ref=db.doc('orders/'+id);
-  return db.runTransaction(async t=>{
-    const o=(await t.get(ref)).data(),r=check(o,s);
-    if(r!=='paid'){
-      if(r==='failed'&&['created','pending'].includes(o.status))t.update(ref,{status:'failed'});
-      return r;
+async function settle(db,id,snapshot){
+  const orderRef=db.doc('orders/'+id);
+  return db.runTransaction(async tx=>{
+    const order=(await tx.get(orderRef)).data();
+    if(!order)return 'mismatch';
+    const result=check(order,snapshot);
+    if(result!=='paid'){
+      if(result==='failed'&&['created','pending'].includes(order.status))tx.update(orderRef,{status:'failed'});
+      return result;
     }
-    const pref=db.doc(`purchases/${o.uid}_${o.productId}`),had=(await t.get(pref)).data();
-    const paymentId=s.paymentDetails.find(x=>x.state==='COMPLETED').transactionId;
-    if(had){if(had.orderId!==id)t.update(ref,{status:'duplicate',paymentId});return r}
-    if(['paid','refund_pending','refunded'].includes(o.status))return o.status;
-    t.set(pref,{uid:o.uid,productId:o.productId,name:o.name,cat:o.cat||'',amount:o.amount,currency:o.currency,sellerUid:o.sellerUid,official:o.official,
-      orderId:id,paymentId,fee:o.official?o.amount:Math.round(o.amount*10)/100,createdAt:Date.now()});
-    t.update(ref,{status:'paid',paymentId});
-    return r;
+    const completed=completedPayments(snapshot);
+    const expected=order.amount*100;
+    const valid=completed.filter(p=>p.amount===expected);
+    const transactionIds=[...new Set(completed.map(p=>p.transactionId))];
+    const primaryPayment=valid[0];
+    const paymentId=primaryPayment.transactionId;
+    const purchaseRef=db.doc(`purchases/${order.uid}_${order.productId}`);
+    const purchase=(await tx.get(purchaseRef)).data();
+    const previousIds=Array.isArray(order.paymentIds)?order.paymentIds:[order.paymentId].filter(Boolean);
+    const allIds=[...new Set([...previousIds,...transactionIds])];
+    const extraIds=allIds.filter(x=>x!==order.paymentId);
+    const reviewRequired=extraIds.length>0 || completed.some(p=>p.amount!==expected);
+
+    // A second order for an already-owned product is retained for reconciliation;
+    // it must never overwrite the original purchase.
+    if(purchase && purchase.orderId!==id){
+      tx.update(orderRef,{status:'duplicate',paymentId,paymentIds:allIds,
+        additionalPaymentIds:extraIds,paymentReviewRequired:true});
+      return 'duplicate';
+    }
+
+    // Repeated callbacks for the original order are idempotent. If PhonePe reports
+    // another successful transaction for the same order, preserve it for refund review.
+    if(purchase && purchase.orderId===id){
+      if(reviewRequired)tx.update(orderRef,{status:'paid',paymentId:order.paymentId||paymentId,
+        paymentIds:allIds,additionalPaymentIds:extraIds,paymentReviewRequired:true});
+      return reviewRequired?'duplicate_payment':'paid';
+    }
+
+    // A refunded order must not regain access after a delayed webhook.
+    if(['refund_pending','refunded'].includes(order.status)){
+      tx.update(orderRef,{paymentId,paymentIds:allIds,additionalPaymentIds:extraIds,
+        paymentReviewRequired:reviewRequired||order.status==='refunded'});
+      return order.status;
+    }
+
+    if(order.status==='paid'){
+      // Do not recreate a purchase that was deliberately removed during refund handling.
+      if(reviewRequired)tx.update(orderRef,{paymentIds:allIds,additionalPaymentIds:extraIds,paymentReviewRequired:true});
+      return 'paid';
+    }
+
+    tx.set(purchaseRef,{uid:order.uid,productId:order.productId,name:order.name,cat:order.cat||'',
+      amount:order.amount,currency:order.currency,sellerUid:order.sellerUid,official:order.official,
+      orderId:id,paymentId,fee:order.official?order.amount:Math.round(order.amount*10)/100,createdAt:Date.now()});
+    tx.update(orderRef,{status:'paid',paymentId,paymentIds:allIds,
+      additionalPaymentIds:extraIds,paymentReviewRequired:reviewRequired});
+    return reviewRequired?'duplicate_payment':'paid';
   });
 }
 module.exports={check,settle};
