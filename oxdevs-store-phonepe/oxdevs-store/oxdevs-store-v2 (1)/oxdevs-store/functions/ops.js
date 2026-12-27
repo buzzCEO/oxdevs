@@ -45,10 +45,14 @@ module.exports=(db,fail)=>{
       const pref=db.doc(`purchases/${o.uid}_${o.productId}`),p=(await t.get(pref)).data();
       if(d.approve!==true){const resolution=note(d.text);t.update(ref,{status:'rejected',resolution,resolvedAt:Date.now()});return log(t,'refund_rejected',orderId,by)}
       const resolution=note(d.text),mine=p?.orderId===orderId;
-      t.update(ref,{status:'refunded_manually',resolution,resolvedAt:Date.now(),purchase:mine?p:null});
+      const paymentIds=[...new Set((Array.isArray(r.paymentIds)?r.paymentIds:[r.paymentId]).filter(x=>typeof x==='string'&&x))];
+      const refundReferences=Array.isArray(d.references)?d.references.map(x=>typeof x==='string'?x.trim():''):[];
+      if(!paymentIds.length||refundReferences.length!==paymentIds.length||refundReferences.some(x=>! /^[A-Za-z0-9_-]{3,128}$/.test(x))||new Set(refundReferences).size!==refundReferences.length)
+        fail('invalid-argument','Enter one unique PhonePe refund reference for every completed payment');
+      t.update(ref,{status:'refunded_manually',resolution,refundReferences,resolvedAt:Date.now(),purchase:mine?p:null});
       t.update(oref,{status:'refunded'});
       if(mine)t.delete(pref);
-      log(t,'refund_recorded',orderId,by,{paymentIds:r.paymentIds||[r.paymentId].filter(Boolean)});
+      log(t,'refund_recorded',orderId,by,{paymentIds,refundReferences});
     }),
     recordPayout:(by,d)=>db.runTransaction(async t=>{
       const seller=id(d?.sellerUid),reference=id(d.reference),raw=Number(d.amount),amount=Math.round(raw*100);
