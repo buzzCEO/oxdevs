@@ -39,7 +39,7 @@ jobs:
           FIREBASE_AUTH_DOMAIN: ci-placeholder.firebaseapp.com
           FIREBASE_PROJECT_ID: demo-oxdevs
           FIREBASE_STORAGE_BUCKET: demo-oxdevs.appspot.com
-          FIREBASE_APP_ID: ci-placeholder
+          FIREBASE_APP_ID: ci-placeholder\n          FIREBASE_APP_CHECK_SITE_KEY: ci-app-check-placeholder
         run: |
           node scripts/build-config.js
           test -s public/firebase-config.json
