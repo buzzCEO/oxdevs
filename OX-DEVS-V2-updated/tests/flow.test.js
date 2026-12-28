@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert'),Module=require('mo
 const store=new Map(),mails=[];let payState='PENDING',mailDown=false;
 const doc=path=>({path,id:path.split('/')[1],get:async()=>({exists:store.has(path),data:()=>store.has(path)?{...store.get(path)}:undefined}),
   set:async v=>void store.set(path,{...v}),update:async v=>void store.set(path,{...store.get(path),...v}),delete:async()=>void store.delete(path)});
-const db={doc,runTransaction:async f=>f({get:r=>r.get(),set:(r,v)=>r.set(v),update:(r,v)=>r.update(v),delete:r=>r.delete()})};
+const db={doc,collection:name=>({where:(field,op,value)=>({get:async()=>({docs:[...store.entries()].filter(([p,v])=>p.startsWith(name+'/')&&v[field]===value).map(([p,v])=>({id:p.split('/')[1],data:()=>({...v})}))})})}),runTransaction:async f=>f({get:r=>r.get(),set:(r,v)=>r.set(v),update:(r,v)=>r.update(v),delete:r=>r.delete()})};
 const users={buyer:{uid:'b',email:'buyer@x.com',email_verified:true},boss:{uid:'o',email:'oxdevsteam@gmail.com',email_verified:true},boss2:{uid:'p',email:'prototypeofficial12ka4@gmail.com',email_verified:true}};
 const fake={initializeApp(){},credential:{cert(){}},firestore:()=>db,auth:()=>({verifyIdToken:async t=>{if(!users[t])throw Error('bad');return users[t]}})};
 const load=Module._load;Module._load=function(n,...a){return n==='firebase-admin'?fake:load.call(this,n,...a)};
@@ -57,4 +57,21 @@ test('failed provider status releases only that order checkout lock',async()=>{
   assert.equal(retry.code,200);
   assert.notEqual(store.get('limits/b_p3').orderId,failedId);
   payState='COMPLETED';
+});
+
+test('stale legacy checkout locks are recovered only after checking old orders',async()=>{
+  store.set('limits/b_p4',{at:Date.now()-16*60*1000,email:'old@x.com',amount:600,url:'https://old'});
+  store.set('products/p4',{name:'Kit 4',cat:'UI',price:600,status:'live'});
+  const retry=await call('create','buyer',{productId:'p4',email:'new@x.com'});
+  assert.equal(retry.code,200);
+  assert.ok(store.get('limits/b_p4').orderId);
+
+  store.set('limits/b_p5',{at:Date.now()-16*60*1000,email:'old@x.com',amount:800,url:'https://old'});
+  store.set('products/p5',{name:'Kit 5',cat:'UI',price:800,status:'live'});
+  store.set('orders/ox_legacy5',{uid:'b',productId:'p5',providerOrderId:'PP1',status:'pending',delivery:'pending',amount:800,currency:'INR',email:'old@x.com',name:'Kit 5'});
+  payState='PENDING';
+  const blocked=await call('create','buyer',{productId:'p5',email:'new@x.com'});
+  assert.equal(blocked.code,409);
+  assert.equal(store.get('limits/b_p5').orderId,undefined);
+  store.delete('orders/ox_legacy5');
 });
