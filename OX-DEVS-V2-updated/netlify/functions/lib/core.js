@@ -17,7 +17,7 @@ function paise(value){
 }
 function check(o,s,merchantOrderId){
   if(!o||!s)return 'mismatch';
-  const orderMatches=s.merchantOrderId===merchantOrderId||
+  const orderMatches=(typeof merchantOrderId==='string'&&merchantOrderId.length>0&&s.merchantOrderId===merchantOrderId)||
     (o.providerOrderId&&s.orderId===o.providerOrderId)||
     (!o.providerOrderId&&s.orderId===merchantOrderId);
   if(!orderMatches)return 'mismatch';
