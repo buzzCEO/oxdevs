@@ -40,3 +40,21 @@ test('delivery emails the buyer once',async()=>{
   assert.equal((await call('delivery','boss',{orderId:id,delivery:'delivered'})).mail,'sent');
   await call('delivery','boss',{orderId:id,delivery:'delivered'});assert.equal(mails.length,4);
   assert.equal((await call('delivery','boss',{orderId:id,delivery:'cancelled'})).code,400)});
+
+test('failed provider status releases only that order checkout lock',async()=>{
+  store.set('products/p3',{name:'Kit 3',cat:'UI',price:700,status:'live'});
+  payState='PENDING';
+  const first=await call('create','buyer',{productId:'p3',email:'first@x.com'});
+  assert.equal(first.code,200);
+  const orderPath=[...store.keys()].filter(k=>k.startsWith('orders/')).find(k=>store.get(k).productId==='p3');
+  const failedId=orderPath.slice('orders/'.length);
+  assert.equal(store.get('limits/b_p3').orderId,failedId);
+  payState='FAILED';
+  assert.equal((await call('verify','buyer',{orderId:failedId})).status,'failed');
+  assert.equal(store.has('limits/b_p3'),false);
+  payState='PENDING';
+  const retry=await call('create','buyer',{productId:'p3',email:'second@x.com'});
+  assert.equal(retry.code,200);
+  assert.notEqual(store.get('limits/b_p3').orderId,failedId);
+  payState='COMPLETED';
+});
