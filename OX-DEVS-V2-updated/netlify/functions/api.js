@@ -117,10 +117,10 @@ exports.handler=async event=>{
       const id=ident(body.orderId),to=body.delivery,ref=db.doc('orders/'+id);
       if(!['pending','processing','delivered','cancelled'].includes(to))fail('Bad status');
       await db.runTransaction(async t=>{const o=(await t.get(ref)).data();if(!o)fail('Order not found',404);
-        if(to!=='cancelled'&&o.status!=='paid')fail('Payment is not verified');
+        if(to==='delivered'&&o.status!=='paid')fail('Payment is not verified');
+        if(to==='cancelled'&&o.status!=='failed')fail('Only an order with a confirmed failed payment can be cancelled. Do not cancel pending or paid orders here.');
         if(o.delivery==='delivered'&&to!=='delivered')fail('Already delivered');
         t.update(ref,{delivery:to,updatedAt:Date.now(),updatedBy:user.email,...(to==='delivered'&&!o.deliveredAt?{deliveredAt:Date.now()}:{})})});
-      if(to==='cancelled'){const o=(await ref.get()).data(),p=db.doc(`purchases/${o.uid}_${o.productId}`);if((await p.get()).data()?.orderId===id)await p.delete();await db.doc(`limits/${o.uid}_${o.productId}`).delete()}
       if(to==='delivered')await once(db,ref,'delivery',async()=>{const o=(await ref.get()).data();await send(o.email,`OX DEVS order delivered (${id})`,`Your file for ${o.name} has been sent from ${SENDER}. Check your inbox and spam folder.\nOrder ID: ${id}`)});
       return reply(200,{mail:(await ref.get()).data().mail_delivery||null});
     }
