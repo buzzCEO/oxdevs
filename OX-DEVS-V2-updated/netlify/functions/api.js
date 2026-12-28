@@ -39,7 +39,7 @@ async function releaseCheckoutLock(db,o,id){
 async function confirm(db,id){
   const ref=db.doc('orders/'+id),was=(await ref.get()).data();
   if(!was?.providerOrderId)return 'pending';
-  const r=await settle(db,id,await phonepe.status(creds(),was.providerOrderId));
+  const r=await settle(db,id,await phonepe.status(creds(),id));
   const after=(await ref.get()).data();
   if(was&&was.status!=='paid'&&was.delivery==='cancelled'&&after?.status==='paid')await ref.update({delivery:'pending'});
   if(after?.status==='failed')await releaseCheckoutLock(db,after,id);
