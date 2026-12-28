@@ -1,6 +1,6 @@
 // Runs the real handler against in-memory Firebase and fake PhonePe/Gmail.
 const test=require('node:test'),assert=require('node:assert'),Module=require('module');
-const store=new Map(),mails=[];let payState='PENDING',mailDown=false;
+const store=new Map(),mails=[];let payState='PENDING',mailDown=false,payDown=false;
 const doc=path=>({path,id:path.split('/')[1],get:async()=>({exists:store.has(path),data:()=>store.has(path)?{...store.get(path)}:undefined}),
   set:async v=>void store.set(path,{...v}),update:async v=>void store.set(path,{...store.get(path),...v}),delete:async()=>void store.delete(path)});
 const db={doc,collection:name=>({where:(field,op,value)=>({get:async()=>({docs:[...store.entries()].filter(([p,v])=>p.startsWith(name+'/')&&v[field]===value).map(([p,v])=>({id:p.split('/')[1],data:()=>({...v})}))})})}),runTransaction:async f=>f({get:r=>r.get(),set:(r,v)=>r.set(v),update:(r,v)=>r.update(v),delete:r=>r.delete()})};
@@ -12,8 +12,9 @@ process.env.SITE_URL='https://s.test';
 global.fetch=async(url,init)=>{const json=v=>({ok:true,json:async()=>v});url=String(url);
   if(url.includes('gmail.googleapis')){if(mailDown)return {ok:false,status:500};mails.push(Buffer.from(JSON.parse(init.body).raw,'base64url').toString());return json({})}
   if(url.includes('token'))return json({access_token:'t'});
-  if(url.includes('/pay'))return json({orderId:'PP1',redirectUrl:'https://mercury.phonepe.com/x'});
-  return json({orderId:'PP1',state:payState,amount:50000,paymentDetails:[{state:payState,transactionId:'T1',amount:50000}]})};
+  if(url.includes('/pay')){if(payDown)throw new Error('simulated network timeout');return json({orderId:'PP1',redirectUrl:'https://mercury.phonepe.com/x'})}
+  const match=url.match(/\\/order\\/([^/]+)\\/status/);
+  return json({orderId:'PP1',merchantOrderId:match?.[1],state:payState,amount:50000,paymentDetails:[{state:payState,transactionId:'T1',amount:50000}]})};
 const {handler}=require('../netlify/functions/api');
 const call=async(action,who,body)=>{const r=await handler({httpMethod:'POST',headers:{authorization:'Bearer '+who},queryStringParameters:{action},body:JSON.stringify(body)});return {code:r.statusCode,...JSON.parse(r.body)}};
 store.set('products/p1',{name:'Kit',cat:'UI',price:500,status:'live'});store.set('products/p2',{name:'Draft',price:500,status:'draft'});
@@ -74,4 +75,21 @@ test('stale legacy checkout locks are recovered only after checking old orders',
   assert.equal(blocked.code,409);
   assert.equal(store.get('limits/b_p5').orderId,undefined);
   store.delete('orders/ox_legacy5');
+});
+
+test('ambiguous PhonePe creation timeout keeps the checkout locked until status is confirmed',async()=>{
+  store.set('products/p6',{name:'Kit 6',cat:'UI',price:500,status:'live'});
+  payState='PENDING';payDown=true;
+  const first=await call('create','buyer',{productId:'p6',email:'timeout@x.com'});
+  assert.equal(first.code,500);
+  const orderPath=[...store.keys()].find(k=>k.startsWith('orders/')&&store.get(k).productId==='p6');
+  const pendingId=orderPath.slice('orders/'.length);
+  assert.equal(store.get(orderPath).status,'created');
+  assert.equal(store.get('limits/b_p6').orderId,pendingId);
+  const blocked=await call('create','buyer',{productId:'p6',email:'different@x.com'});
+  assert.equal(blocked.code,409);
+  payDown=false;payState='FAILED';
+  assert.equal((await call('verify','buyer',{orderId:pendingId})).status,'failed');
+  assert.equal(store.has('limits/b_p6'),false);
+  payState='PENDING';
 });
