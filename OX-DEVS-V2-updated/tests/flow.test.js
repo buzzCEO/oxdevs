@@ -13,8 +13,8 @@ global.fetch=async(url,init)=>{const json=v=>({ok:true,json:async()=>v});url=Str
   if(url.includes('gmail.googleapis')){if(mailDown)return {ok:false,status:500};mails.push(Buffer.from(JSON.parse(init.body).raw,'base64url').toString());return json({})}
   if(url.includes('token'))return json({access_token:'t'});
   if(url.includes('/pay')){if(payDown)throw new Error('simulated network timeout');return json({orderId:'PP1',redirectUrl:'https://mercury.phonepe.com/x'})}
-  const match=url.match(/\\/order\\/([^/]+)\\/status/);
-  return json({orderId:'PP1',merchantOrderId:match?.[1],state:payState,amount:50000,paymentDetails:[{state:payState,transactionId:'T1',amount:50000}]})};
+  const merchantOrderId=url.split('/order/')[1]?.split('/status')[0];
+  return json({orderId:'PP1',merchantOrderId,state:payState,amount:50000,paymentDetails:[{state:payState,transactionId:'T1',amount:50000}]})};
 const {handler}=require('../netlify/functions/api');
 const call=async(action,who,body)=>{const r=await handler({httpMethod:'POST',headers:{authorization:'Bearer '+who},queryStringParameters:{action},body:JSON.stringify(body)});return {code:r.statusCode,...JSON.parse(r.body)}};
 store.set('products/p1',{name:'Kit',cat:'UI',price:500,status:'live'});store.set('products/p2',{name:'Draft',price:500,status:'draft'});
