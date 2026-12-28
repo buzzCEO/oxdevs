@@ -15,8 +15,12 @@ function paise(value){
   }
   return null;
 }
-function check(o,s){
-  if(!o||!s||s.orderId!==o.providerOrderId)return 'mismatch';
+function check(o,s,merchantOrderId){
+  if(!o||!s)return 'mismatch';
+  const orderMatches=s.merchantOrderId===merchantOrderId||
+    (o.providerOrderId&&s.orderId===o.providerOrderId)||
+    (!o.providerOrderId&&s.orderId===merchantOrderId);
+  if(!orderMatches)return 'mismatch';
   if(s.state==='FAILED')return 'failed';
   if(s.state!=='COMPLETED')return 'pending';
   const want=o.amount*100,payments=completedPayments(s),reported=paise(s.amount);
@@ -30,7 +34,7 @@ async function settle(db,id,s){
   return db.runTransaction(async t=>{
     const snap=await t.get(ref),o=snap.data();
     if(!o)return 'not-found';
-    const result=check(o,s);
+    const result=check(o,s,id);
     if(result!=='paid'){
       if(result==='failed'&&['created','pending'].includes(o.status))t.update(ref,{status:'failed'});
       return result;
