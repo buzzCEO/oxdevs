@@ -41,7 +41,7 @@ Designed for Firebase's free Spark plan; Netlify, Firestore and Gmail usage limi
 - Extra successful payment transactions are flagged on the order for manual investigation and refund through PhonePe. The site does not automatically reconcile refund status.
 
 ## Reproducible install
-Run `npm install` inside this folder. It should create `package-lock.json`; keep that file with the project and commit it before deployment. Then use `npm ci` for subsequent clean installs. The repository currently does not include a generated lockfile.
+`package-lock.json` is committed. Use `npm ci` inside this folder for a clean, repeatable install. GitHub Actions verifies this install, runs the automated tests and syntax checks, generates the Firebase web config with placeholders, and builds the Netlify site/functions without deploying.
 
 ## PowerShell
     npm install
