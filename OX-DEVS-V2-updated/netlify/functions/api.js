@@ -63,7 +63,6 @@ async function recoverLegacyCheckoutLock(db,lockRef,lock,uid,pid){
 }
 async function confirm(db,id){
   const ref=db.doc('orders/'+id),was=(await ref.get()).data();
-  if(!was?.providerOrderId)return 'pending';
   const r=await settle(db,id,await phonepe.status(creds(),id));
   const after=(await ref.get()).data();
   if(was&&was.status!=='paid'&&was.delivery==='cancelled'&&after?.status==='paid')await ref.update({delivery:'pending'});
@@ -122,8 +121,15 @@ exports.handler=async event=>{
         await lock.update({url:r.redirectUrl,state:'pending'});
         return reply(200,{url:r.redirectUrl});
       }catch(e){
-        if((await ref.get()).exists)await ref.update({status:'failed',checkoutError:'provider_checkout_creation_failed'});
-        await releaseCheckoutLock(db,{uid:user.uid,productId:pid},id);
+        // A timeout can happen after PhonePe has accepted the order. Never label it failed
+        // or release its lock until the merchant-order status endpoint confirms FAILED.
+        if((await ref.get()).exists){
+          try{await confirm(db,id)}catch(statusError){console.error('Checkout status is unresolved',id,statusError.message)}
+          const current=(await ref.get()).data();
+          if(current?.status!=='failed')await ref.update({checkoutError:'provider_checkout_response_unknown'});
+        }else{
+          await releaseCheckoutLock(db,{uid:user.uid,productId:pid},id);
+        }
         throw e;
       }
     }
