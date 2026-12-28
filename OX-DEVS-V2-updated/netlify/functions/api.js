@@ -36,6 +36,31 @@ async function releaseCheckoutLock(db,o,id){
     if(current?.orderId===id)t.delete(lock);
   });
 }
+async function recoverLegacyCheckoutLock(db,lockRef,lock,uid,pid){
+  // Previous releases wrote locks without orderId. Never discard a recent lock.
+  if(!lock||lock.orderId)return lock;
+  if(!Number.isFinite(lock.at)||Date.now()-lock.at<900000)
+    fail('A previous checkout is still being checked. Please wait before trying again.',409);
+  const snapshot=await db.collection('orders').where('uid','==',uid).get();
+  const candidates=snapshot.docs.filter(d=>{
+    const o=d.data();return o.productId===pid&&['created','pending','paid'].includes(o.status);
+  });
+  for(const doc of candidates){
+    const o=doc.data();
+    if(o.status==='paid'||(await db.doc(`purchases/${uid}_${pid}`).get()).exists)
+      fail('You already have a completed purchase for this product. Contact support if it has not arrived.',409);
+    if(!o.providerOrderId)
+      fail('An older order needs manual payment review before another checkout can start.',409);
+    const state=await confirm(db,doc.id);
+    if(state!=='failed')
+      fail('An older checkout has not been confirmed as failed. Do not pay again yet; contact support if it remains stuck.',409);
+  }
+  await db.runTransaction(async tx=>{
+    const current=(await tx.get(lockRef)).data();
+    if(current&&!current.orderId&&current.at===lock.at)tx.delete(lockRef);
+  });
+  return (await lockRef.get()).data();
+}
 async function confirm(db,id){
   const ref=db.doc('orders/'+id),was=(await ref.get()).data();
   if(!was?.providerOrderId)return 'pending';
@@ -66,6 +91,7 @@ exports.handler=async event=>{
       if((await db.doc(`purchases/${user.uid}_${pid}`).get()).exists)fail('You already bought this. Contact support if it has not arrived.',409);
       const id='ox_'+crypto.randomUUID(),lock=db.doc(`limits/${user.uid}_${pid}`);
       let active=(await lock.get()).data();
+      if(active&&!active.orderId)active=await recoverLegacyCheckoutLock(db,lock,active,user.uid,pid);
       if(active?.orderId){
         const priorRef=db.doc('orders/'+active.orderId),prior=(await priorRef.get()).data();
         if(!prior?.providerOrderId)fail('A checkout is already starting. Please wait a moment and try again.',409);
