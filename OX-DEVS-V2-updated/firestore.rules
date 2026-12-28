@@ -1,0 +1,29 @@
+rules_version = '2';
+service cloud.firestore { match /databases/{db}/documents {
+  function boss() { return request.auth != null && request.auth.token.email_verified == true && request.auth.token.email in ['prototypeofficial12ka4@gmail.com','oxdevsteam@gmail.com']; }
+  function mine() { return request.auth != null && resource.data.uid == request.auth.uid; }
+  match /products/{id} {
+    allow read: if resource.data.status == 'live' || boss();
+    allow delete: if boss();
+    allow create, update: if boss() && request.resource.data.name is string && request.resource.data.name.size() > 0
+      && request.resource.data.price is int && request.resource.data.price >= 1
+      && request.resource.data.status in ['draft','live','hidden'] && request.resource.data.cover.matches('https://.*');
+  }
+  match /orders/{id} { allow read: if boss() || mine(); }
+  match /purchases/{id} { allow read: if boss() || mine(); }
+  match /refunds/{id} { allow read: if boss() || mine(); }
+  match /ticketLimits/{uid} {
+    allow read: if request.auth != null && request.auth.uid == uid;
+    allow create, update: if request.auth != null && request.auth.uid == uid && request.resource.data.keys().hasOnly(['at','id'])
+      && request.resource.data.at == request.time && (resource == null || resource.data.at < request.time - duration.value(60, 's'));
+  }
+  match /tickets/{id} {
+    allow create: if request.auth != null && request.resource.data.keys().hasOnly(['uid','email','text','createdAt'])
+      && request.resource.data.uid == request.auth.uid && request.resource.data.email == request.auth.token.email
+      && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000
+      && getAfter(/databases/$(db)/documents/ticketLimits/$(request.auth.uid)).data.at == request.time
+      && getAfter(/databases/$(db)/documents/ticketLimits/$(request.auth.uid)).data.id == id;
+    allow read: if boss();
+    allow update: if boss() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+  }
+}}

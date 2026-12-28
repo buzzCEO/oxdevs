@@ -1,0 +1,46 @@
+# OX DEVS V2
+
+## Changes
+- Two verified owners, enforced in the API and Firestore rules.
+- Seller system removed. Backend moved from Firebase Functions to one Netlify Function.
+- Owner product editor (Draft/Published/Unpublished), new product page, required buyer email.
+- Orders dashboard with search, status filter and delivery emails.
+- Removed: in-site downloads, file uploads, in-site refunds (refund in the PhonePe dashboard), payouts.
+- Fixed: single-owner assumption; checkout depended on undeployed Firebase Functions; repeat clicks created extra orders.
+
+## Netlify environment variables
+Build and runtime (public web config): FIREBASE_API_KEY, FIREBASE_AUTH_DOMAIN, FIREBASE_PROJECT_ID, FIREBASE_STORAGE_BUCKET, FIREBASE_APP_ID
+Secret: FIREBASE_CLIENT_EMAIL, FIREBASE_PRIVATE_KEY (both from the service account JSON), PHONEPE_CLIENT_ID, PHONEPE_CLIENT_SECRET, PHONEPE_CLIENT_VERSION, PHONEPE_WEBHOOK_USER, PHONEPE_WEBHOOK_PASS, GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN
+Other: SITE_URL (https://your-site, no trailing slash), PHONEPE_ENV (`production` for live, otherwise sandbox)
+
+Checkout stays disabled until the PhonePe, Gmail and SITE_URL values are all set.
+
+## Firebase
+1. Authentication: enable Google; add your domain under Authorized domains.
+2. Project settings > Service accounts > Generate new private key. Never put the JSON in the project.
+3. Deploy rules (command below). Do not enforce App Check for Firestore until tested.
+
+## Gmail OAuth
+1. Google Cloud console: enable the Gmail API.
+2. OAuth consent screen: add oxdevsteam@gmail.com, then publish to Production (Testing tokens expire after 7 days).
+3. Create a Web OAuth client with redirect URI https://developers.google.com/oauthplayground
+4. In OAuth Playground, open settings, tick "Use your own OAuth credentials", authorise scope https://www.googleapis.com/auth/gmail.send as oxdevsteam@gmail.com, and copy the refresh token.
+
+## PhonePe
+Webhook URL: SITE_URL/.netlify/functions/api?action=webhook with the same user and password as the variables.
+
+## Billing
+Designed for Firebase's free Spark plan; Netlify, Firestore and Gmail usage limits apply. PhonePe charges per its merchant terms. Check current pricing.
+
+## PowerShell
+    npm install
+    npm test
+    npx firebase-tools login
+    npx firebase-tools deploy --only firestore:rules --project YOUR_PROJECT_ID
+    npx netlify-cli login
+    npx netlify-cli link
+    npx netlify-cli deploy --build          # draft preview
+    npx netlify-cli deploy --build --prod   # live, only after testing
+Drag-and-drop deploys do not include the function.
+
+Firestore rules are shared by preview and live: deploying them stops the old site's seller uploads.
