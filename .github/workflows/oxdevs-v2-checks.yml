@@ -1,5 +1,8 @@
 name: OX DEVS V2 checks
 
+permissions:
+  contents: write
+
 on:
   push:
     paths:
@@ -22,7 +25,18 @@ jobs:
         with:
           node-version: 22
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: |
+          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+      - name: Save generated lockfile to review branch
+        if: github.event_name == 'push' && github.ref == 'refs/heads/v2-hardening-review'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: add reproducible npm lockfile"
+            git push
+          fi
       - name: Run automated tests
         run: npm test
       - name: Check JavaScript syntax
