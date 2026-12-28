@@ -54,4 +54,4 @@ jobs:
           FIREBASE_APP_ID: ci-placeholder
         run: node scripts/build-config.js
       - name: Build Netlify site and functions without deploying
-        run: npx --yes netlify-cli build
+        run: npx --yes netlify-cli build --offline
