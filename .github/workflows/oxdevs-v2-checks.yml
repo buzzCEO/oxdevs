@@ -1,0 +1,41 @@
+name: OX DEVS V2 checks
+
+on:
+  push:
+    paths:
+      - "OX-DEVS-V2-updated/**"
+      - ".github/workflows/oxdevs-v2-checks.yml"
+  pull_request:
+    paths:
+      - "OX-DEVS-V2-updated/**"
+      - ".github/workflows/oxdevs-v2-checks.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: OX-DEVS-V2-updated
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Run automated tests
+        run: npm test
+      - name: Check JavaScript syntax
+        run: |
+          node --check netlify/functions/api.js
+          node --check netlify/functions/lib/core.js
+          node --check netlify/functions/lib/phonepe.js
+          node --check public/app.js
+      - name: Verify Netlify build configuration generation
+        env:
+          FIREBASE_API_KEY: ci-placeholder
+          FIREBASE_AUTH_DOMAIN: ci-placeholder.firebaseapp.com
+          FIREBASE_PROJECT_ID: ci-placeholder
+          FIREBASE_STORAGE_BUCKET: ci-placeholder.firebasestorage.app
+          FIREBASE_APP_ID: ci-placeholder
+        run: node scripts/build-config.js
