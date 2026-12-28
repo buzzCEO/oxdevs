@@ -32,6 +32,16 @@ Webhook URL: SITE_URL/.netlify/functions/api?action=webhook with the same user a
 ## Billing
 Designed for Firebase's free Spark plan; Netlify, Firestore and Gmail usage limits apply. PhonePe charges per its merchant terms. Check current pricing.
 
+## Order safety and refunds
+- A buyer/product pair can have only one active checkout lock. Changing the buyer email does not create another payment session.
+- An active lock is retained until PhonePe reports a failed payment. If PhonePe cannot confirm a final status, the checkout remains blocked rather than risking a second charge.
+- Pending and paid orders cannot be marked cancelled. Only an order whose payment status is confirmed as failed can be marked cancelled.
+- Refunds are not initiated or verified by this site. An owner must use the PhonePe merchant dashboard, verify the refund there, and retain the provider reference and support correspondence. Do not mark an order delivered or promise a refund based only on a browser message.
+- Extra successful payment transactions are flagged on the order for manual investigation and refund through PhonePe. The site does not automatically reconcile refund status.
+
+## Reproducible install
+Run `npm install` inside this folder. It should create `package-lock.json`; keep that file with the project and commit it before deployment. Then use `npm ci` for subsequent clean installs. The repository currently does not include a generated lockfile.
+
 ## PowerShell
     npm install
     npm test
