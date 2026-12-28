@@ -27,7 +27,7 @@ test('server price, no duplicate order',async()=>{
   const a=await call('create','buyer',body),b=await call('create','buyer',body),other=await call('create','buyer',{...body,email:'different@x.com'});assert.equal(a.url,b.url);assert.equal(other.code,409);
   const orders=[...store.keys()].filter(k=>k.startsWith('orders/'));assert.equal(orders.length,1);id=orders[0].slice(7);assert.equal(store.get(orders[0]).amount,500)});
 test('cannot deliver unpaid; buyer cannot use founder actions',async()=>{
-  assert.equal((await call('delivery','boss',{orderId:id,delivery:'delivered'})).code,400);
+  assert.equal((await call('delivery','boss',{orderId:id,delivery:'delivered'})).code,400);assert.equal((await call('delivery','boss',{orderId:id,delivery:'cancelled'})).code,400);
   assert.equal((await call('delivery','buyer',{orderId:id,delivery:'delivered'})).code,403);
   assert.equal((await call('resend','buyer',{orderId:id})).code,403)});
 test('failed email is retried by resend, never doubled',async()=>{
@@ -36,7 +36,7 @@ test('failed email is retried by resend, never doubled',async()=>{
   await call('verify','buyer',{orderId:id});await call('resend','boss2',{orderId:id});assert.equal(mails.length,3);
   assert(mails[0].includes('From: OX DEVS <oxdevsteam@gmail.com>')&&mails[0].includes('To: d@x.com'))});
 test('delivery emails the buyer once',async()=>{
-  assert.equal((await call('delivery','boss2',{orderId:id,delivery:'processing'})).code,200);
+  assert.equal((await call('delivery','boss',{orderId:id,delivery:'cancelled'})).code,400);assert.equal((await call('delivery','boss2',{orderId:id,delivery:'processing'})).code,200);
   assert.equal((await call('delivery','boss',{orderId:id,delivery:'delivered'})).mail,'sent');
   await call('delivery','boss',{orderId:id,delivery:'delivered'});assert.equal(mails.length,4);
   assert.equal((await call('delivery','boss',{orderId:id,delivery:'cancelled'})).code,400)});
