@@ -22,7 +22,10 @@ function check(o,s,merchantOrderId){
     (!o.providerOrderId&&s.orderId===merchantOrderId);
   if(!orderMatches)return 'mismatch';
   const payments=completedPayments(s);
-  if(payments.length===0)return ['FAILED','EXPIRED'].includes(s.state)?'failed':'pending';
+  if(payments.length===0){
+    if(['FAILED','EXPIRED'].includes(s.state))return 'failed';
+    return s.state==='COMPLETED'?'mismatch':'pending';
+  }
   const want=o.amount*100,reported=paise(s.amount);
   if(!Number.isSafeInteger(want)||want<=0||reported!==want||
      (s.currency&&s.currency!==o.currency)||payments.length===0||
