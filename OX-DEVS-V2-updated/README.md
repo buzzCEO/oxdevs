@@ -11,7 +11,7 @@
 ## Netlify environment variables
 Build and runtime (public web config): FIREBASE_API_KEY, FIREBASE_AUTH_DOMAIN, FIREBASE_PROJECT_ID, FIREBASE_STORAGE_BUCKET, FIREBASE_APP_ID
 Secret: FIREBASE_CLIENT_EMAIL, FIREBASE_PRIVATE_KEY (both from the service account JSON), PHONEPE_CLIENT_ID, PHONEPE_CLIENT_SECRET, PHONEPE_CLIENT_VERSION, PHONEPE_WEBHOOK_USER, PHONEPE_WEBHOOK_PASS, GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN
-Other: SITE_URL (https://your-site, no trailing slash), PHONEPE_ENV (`production` for live, otherwise sandbox)
+Other: SITE_URL (https://your-site, no trailing slash). PhonePe is hard-locked to sandbox in this release; setting PHONEPE_ENV to `production` will not enable live payments.
 
 Checkout stays disabled until the PhonePe, Gmail and SITE_URL values are all set.
 
@@ -29,8 +29,8 @@ Checkout stays disabled until the PhonePe, Gmail and SITE_URL values are all set
 ## PhonePe
 Webhook URL: SITE_URL/.netlify/functions/api?action=webhook with the same user and password as the variables.
 
-## Billing
-Designed for Firebase's free Spark plan; Netlify, Firestore and Gmail usage limits apply. PhonePe charges per its merchant terms. Check current pricing.
+## $0 hosting target
+This release is designed to avoid Firebase Blaze-only products: the backend runs as a Netlify Function, not Firebase Cloud Functions, and product files are delivered manually rather than using Firebase Storage. Firebase Authentication and Firestore can remain on Spark within their free quotas. The Firebase Admin SDK is a library used inside the Netlify Function; using it does not itself require Firebase Blaze, but it does require a service-account email/private key and its Firestore/Auth operations remain subject to applicable Firebase quotas and terms. Netlify Free has monthly usage limits/credits, and Gmail API has quotas; exceeding any free allowance can pause service or require a paid plan. Therefore $0 is a target for low usage, not an unlimited or guaranteed price. Check current provider limits before launch. PhonePe is sandbox-only in this release; no live payments are enabled.
 
 ## Order safety and refunds
 - A buyer/product pair can have only one active checkout lock. Changing the buyer email does not create another payment session.
