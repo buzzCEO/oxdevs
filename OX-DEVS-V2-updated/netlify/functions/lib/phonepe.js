@@ -1,6 +1,6 @@
 const crypto=require('crypto');
-// PHONEPE_ENV must be exactly "production" to leave the sandbox.
-const live=()=>process.env.PHONEPE_ENV==='production';
+// This deployment is deliberately sandbox-only. Live merchant payments are not enabled in this codebase.
+const live=()=>false;
 const base=()=>live()?'https://api.phonepe.com/apis/pg':'https://api-preprod.phonepe.com/apis/pg-sandbox';
 async function json(url,init){
   const r=await fetch(url,{...init,signal:AbortSignal.timeout(10000)});
@@ -33,3 +33,5 @@ exports.validHook=(user,pass,header)=>{
 // PhonePe Refund API (per order and amount, not per transaction).
 exports.refund=async(c,merchantRefundId,originalMerchantOrderId,amount)=>json(base()+'/payments/v2/refund',{method:'POST',headers:await headers(c),body:JSON.stringify({merchantRefundId,originalMerchantOrderId,amount})});
 exports.refundStatus=async(c,id)=>json(`${base()}/payments/v2/refund/${id}/status`,{headers:await headers(c)});
+exports.isLive=live;
+exports.base=base;
