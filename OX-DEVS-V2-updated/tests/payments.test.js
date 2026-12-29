@@ -1,6 +1,7 @@
 const {test}=require('node:test'),assert=require('node:assert');
 const {check,settle,completedPayments}=require('../netlify/functions/lib/core');
-const {validHook}=require('../netlify/functions/lib/phonepe');
+const phonepe=require('../netlify/functions/lib/phonepe');
+const {validHook}=phonepe;
 const order={uid:'u',productId:'p',amount:100,currency:'INR',providerOrderId:'P1',status:'pending',official:false};
 const ok={orderId:'P1',state:'COMPLETED',amount:10000,paymentDetails:[{state:'COMPLETED',amount:10000,transactionId:'T1'}]};
 test('validates order and each completed payment amount',()=>{
@@ -46,4 +47,12 @@ test('a new charge after a completed refund is flagged without restoring access'
   const two={...ok,paymentDetails:[...ok.paymentDetails,{state:'COMPLETED',amount:10000,transactionId:'T2'}]};
   assert.equal(await settle(db,'a',two),'duplicate_payments');await settle(db,'a',two);
   assert.equal(d.get('orders/a').status,'duplicate');assert.ok(!d.has('purchases/u_p'));
+});
+
+test('PhonePe remains sandbox-only even if production is accidentally configured',()=>{
+  const previous=process.env.PHONEPE_ENV;
+  process.env.PHONEPE_ENV='production';
+  assert.equal(phonepe.isLive(),false);
+  assert.match(phonepe.base(),/api-preprod\.phonepe\.com\/apis\/pg-sandbox$/);
+  if(previous===undefined)delete process.env.PHONEPE_ENV;else process.env.PHONEPE_ENV=previous;
 });
