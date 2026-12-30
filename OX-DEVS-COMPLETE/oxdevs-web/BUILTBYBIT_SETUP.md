@@ -91,7 +91,7 @@ In the OX DEVS Founder Dashboard:
 
 The delivery key is stored in the admin-only `builtbybitResources` collection, not in the public product document. A purchase for a resource with no mapping is retained as an `unmapped_resource` event until the resource mapping is added and pending events are retried.
 
-Use a distinct BuiltByBit resource ID for each resource you sell. If you sell an addon or bundle with a different deliverable, check that the intended resource mapping is correct before enabling the webhook for it.
+Use a distinct BuiltByBit resource ID for each resource you sell. **This version deliberately does not auto-deliver addon or bundle purchases**: events containing an addon or bundle ID are held as `unsupported_purchase_variant` for manual review so the parent resource's file is not accidentally granted for a different purchase. Keep those variants on manual verification until a separate addon/bundle mapping workflow is implemented.
 
 ## 5. Buyer flow
 
