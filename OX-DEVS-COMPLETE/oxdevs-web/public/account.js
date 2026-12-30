@@ -254,6 +254,8 @@ async function renderAdmin(element) {
     delete product.deliveryFileName;
     if (resourceId && !/^[0-9]{1,24}$/.test(resourceId)) return alert("BuiltByBit resource ID must contain only digits.");
     if (resourceId && (!safeKey.test(deliveryFile) || !deliveryFileName)) return alert("Add a protected delivery file key and original filename for automatic delivery.");
+    const occupiedMapping = bbResources.find(item => item.resourceId === resourceId && item.productId !== pick.value);
+    if (resourceId && occupiedMapping) return alert("That BuiltByBit resource ID is already assigned to another OX DEVS product.");
     product.price = Number(product.price || 0);
     if (!Number.isFinite(product.price) || product.price < 0) return alert("Enter a valid non-negative price.");
     if (!product.name) return alert("Product name is required.");
