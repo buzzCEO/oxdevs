@@ -28,9 +28,47 @@ async function notifyPaid(db,id){
     once(db,ref,'buyer',()=>send(o.email,`OX DEVS order confirmed (${id})`,`OX DEVS\n\nYour payment is confirmed.\n\n${info}\n\nYour file will be emailed within 24 hours.\nSupport: ${SENDER}`)),
     ...OWNERS.map((to,i)=>once(db,ref,'owner'+i,()=>send(to,`New OX DEVS order (${id})`,`${info}\nBuyer name: ${o.buyerName||'Not given'}\nPayment reference: ${o.paymentId}\nOrder date: ${new Date(o.createdAt).toISOString()}\nDelivery status: ${o.delivery}`)))]);
 }
-async function confirm(db,id){const ref=db.doc('orders/'+id),was=(await ref.get()).data();const r=await settle(db,id,await phonepe.status(creds(),id));
-  if(was&&was.status!=='paid'&&was.delivery==='cancelled'&&(await ref.get()).data().status==='paid')await ref.update({delivery:'pending'});
-  if(r==='failed'&&was)await db.doc(`limits/${was.uid}_${was.productId}`).delete();await notifyPaid(db,id);return r}
+async function releaseCheckoutLock(db,o,id){
+  if(!o?.uid||!o?.productId)return;
+  const lock=db.doc(`limits/${o.uid}_${o.productId}`);
+  await db.runTransaction(async t=>{
+    const current=(await t.get(lock)).data();
+    if(current?.orderId===id)t.delete(lock);
+  });
+}
+async function recoverLegacyCheckoutLock(db,lockRef,lock,uid,pid){
+  // Previous releases wrote locks without orderId. Never discard a recent lock.
+  if(!lock||lock.orderId)return lock;
+  if(!Number.isFinite(lock.at)||Date.now()-lock.at<900000)
+    fail('A previous checkout is still being checked. Please wait before trying again.',409);
+  const snapshot=await db.collection('orders').where('uid','==',uid).get();
+  const candidates=snapshot.docs.filter(d=>{
+    const o=d.data();return o.productId===pid&&['created','pending','paid'].includes(o.status);
+  });
+  for(const doc of candidates){
+    const o=doc.data();
+    if(o.status==='paid'||(await db.doc(`purchases/${uid}_${pid}`).get()).exists)
+      fail('You already have a completed purchase for this product. Contact support if it has not arrived.',409);
+    if(!o.providerOrderId)
+      fail('An older order needs manual payment review before another checkout can start.',409);
+    const state=await confirm(db,doc.id);
+    if(state!=='failed')
+      fail('An older checkout has not been confirmed as failed. Do not pay again yet; contact support if it remains stuck.',409);
+  }
+  await db.runTransaction(async tx=>{
+    const current=(await tx.get(lockRef)).data();
+    if(current&&!current.orderId&&current.at===lock.at)tx.delete(lockRef);
+  });
+  return (await lockRef.get()).data();
+}
+async function confirm(db,id){
+  const ref=db.doc('orders/'+id),was=(await ref.get()).data();
+  const r=await settle(db,id,await phonepe.status(creds(),id));
+  const after=(await ref.get()).data();
+  if(was&&was.status!=='paid'&&was.delivery==='cancelled'&&after?.status==='paid')await ref.update({delivery:'pending'});
+  if(after?.status==='failed')await releaseCheckoutLock(db,after,id);
+  await notifyPaid(db,id);return r;
+}
 exports.handler=async event=>{
   const reply=(code,body)=>({statusCode:code,headers:{'Content-Type':'application/json','Cache-Control':'no-store'},body:JSON.stringify(body)});
   try{
@@ -51,15 +89,49 @@ exports.handler=async event=>{
       if(!p||p.status!=='live'||!Number.isInteger(p.price)||p.price<1)fail('This product is not for sale');
       if((await db.doc(`purchases/${user.uid}_${pid}`).get()).exists)fail('You already bought this. Contact support if it has not arrived.',409);
       const id='ox_'+crypto.randomUUID(),lock=db.doc(`limits/${user.uid}_${pid}`);
-      const old=await db.runTransaction(async t=>{const l=(await t.get(lock)).data();if(l&&Date.now()-l.at<900000&&l.email===email&&l.amount===p.price)return l;t.set(lock,{at:Date.now(),email,amount:p.price});return null});
-      if(old){if(old.url)return reply(200,{url:old.url});fail('Checkout is starting. Try again shortly.',429)}
+      let active=(await lock.get()).data();
+      if(active&&!active.orderId)active=await recoverLegacyCheckoutLock(db,lock,active,user.uid,pid);
+      if(active?.orderId){
+        const priorRef=db.doc('orders/'+active.orderId),prior=(await priorRef.get()).data();
+        if(!prior?.providerOrderId)fail('A checkout is already starting. Please wait a moment and try again.',409);
+        const priorStatus=await confirm(db,active.orderId);
+        active=(await lock.get()).data();
+        if(['paid','duplicate','duplicate_payments'].includes(priorStatus)||
+           (await db.doc(`purchases/${user.uid}_${pid}`).get()).exists)
+          fail('You already have a completed purchase for this product. Contact support if it has not arrived.',409);
+        if(priorStatus==='failed')active=null;
+        if(active){
+          if(active.email===email&&active.amount===p.price&&active.url)return reply(200,{url:active.url});
+          fail('A checkout for this product is already in progress. Complete it or wait for PhonePe to report its final status before starting another.',409);
+        }
+      }
+      if(active)fail('A checkout for this product is already in progress. Please return to it or contact support.',409);
+      const claimed=await db.runTransaction(async t=>{
+        const current=(await t.get(lock)).data();
+        if(current)return false;
+        t.set(lock,{at:Date.now(),email,amount:p.price,state:'creating',orderId:id});
+        return true;
+      });
+      if(!claimed)fail('A checkout for this product is already starting. Please try again shortly.',409);
+      const ref=db.doc('orders/'+id);
       try{
-        const ref=db.doc('orders/'+id);
         await ref.set({uid:user.uid,buyerName:user.name||'',email,productId:pid,name:p.name,cat:p.cat,amount:p.price,currency:'INR',official:true,sellerUid:'ox',status:'created',delivery:'pending',createdAt:Date.now()});
         const r=await phonepe.create(creds(),id,p.price,env.SITE_URL+'/?order='+id);
-        await ref.update({providerOrderId:r.orderId,status:'pending'});await lock.update({url:r.redirectUrl});
+        await ref.update({providerOrderId:r.orderId,status:'pending'});
+        await lock.update({url:r.redirectUrl,state:'pending'});
         return reply(200,{url:r.redirectUrl});
-      }catch(e){await lock.delete();throw e}
+      }catch(e){
+        // A timeout can happen after PhonePe has accepted the order. Never label it failed
+        // or release its lock until the merchant-order status endpoint confirms FAILED.
+        if((await ref.get()).exists){
+          try{await confirm(db,id)}catch(statusError){console.error('Checkout status is unresolved',id,statusError.message)}
+          const current=(await ref.get()).data();
+          if(current?.status!=='failed')await ref.update({checkoutError:'provider_checkout_response_unknown'});
+        }else{
+          await releaseCheckoutLock(db,{uid:user.uid,productId:pid},id);
+        }
+        throw e;
+      }
     }
     if(action==='verify'){
       const id=ident(body.orderId),o=(await db.doc('orders/'+id).get()).data();
@@ -77,10 +149,10 @@ exports.handler=async event=>{
       const id=ident(body.orderId),to=body.delivery,ref=db.doc('orders/'+id);
       if(!['pending','processing','delivered','cancelled'].includes(to))fail('Bad status');
       await db.runTransaction(async t=>{const o=(await t.get(ref)).data();if(!o)fail('Order not found',404);
-        if(to!=='cancelled'&&o.status!=='paid')fail('Payment is not verified');
+        if(to==='delivered'&&o.status!=='paid')fail('Payment is not verified');
+        if(to==='cancelled'&&o.status!=='failed')fail('Only an order with a confirmed failed payment can be cancelled. Do not cancel pending or paid orders here.');
         if(o.delivery==='delivered'&&to!=='delivered')fail('Already delivered');
         t.update(ref,{delivery:to,updatedAt:Date.now(),updatedBy:user.email,...(to==='delivered'&&!o.deliveredAt?{deliveredAt:Date.now()}:{})})});
-      if(to==='cancelled'){const o=(await ref.get()).data(),p=db.doc(`purchases/${o.uid}_${o.productId}`);if((await p.get()).data()?.orderId===id)await p.delete();await db.doc(`limits/${o.uid}_${o.productId}`).delete()}
       if(to==='delivered')await once(db,ref,'delivery',async()=>{const o=(await ref.get()).data();await send(o.email,`OX DEVS order delivered (${id})`,`Your file for ${o.name} has been sent from ${SENDER}. Check your inbox and spam folder.\nOrder ID: ${id}`)});
       return reply(200,{mail:(await ref.get()).data().mail_delivery||null});
     }

@@ -15,11 +15,18 @@ function paise(value){
   }
   return null;
 }
-function check(o,s){
-  if(!o||!s||s.orderId!==o.providerOrderId)return 'mismatch';
-  if(s.state==='FAILED')return 'failed';
-  if(s.state!=='COMPLETED')return 'pending';
-  const want=o.amount*100,payments=completedPayments(s),reported=paise(s.amount);
+function check(o,s,merchantOrderId){
+  if(!o||!s)return 'mismatch';
+  const orderMatches=(typeof merchantOrderId==='string'&&merchantOrderId.length>0&&s.merchantOrderId===merchantOrderId)||
+    (o.providerOrderId&&s.orderId===o.providerOrderId)||
+    (!o.providerOrderId&&s.orderId===merchantOrderId);
+  if(!orderMatches)return 'mismatch';
+  const payments=completedPayments(s);
+  if(payments.length===0){
+    if(['FAILED','EXPIRED'].includes(s.state))return 'failed';
+    return s.state==='COMPLETED'?'mismatch':'pending';
+  }
+  const want=o.amount*100,reported=paise(s.amount);
   if(!Number.isSafeInteger(want)||want<=0||reported!==want||
      (s.currency&&s.currency!==o.currency)||payments.length===0||
      payments.some(p=>paise(p.amount)!==want))return 'mismatch';
@@ -30,7 +37,7 @@ async function settle(db,id,s){
   return db.runTransaction(async t=>{
     const snap=await t.get(ref),o=snap.data();
     if(!o)return 'not-found';
-    const result=check(o,s);
+    const result=check(o,s,id);
     if(result!=='paid'){
       if(result==='failed'&&['created','pending'].includes(o.status))t.update(ref,{status:'failed'});
       return result;

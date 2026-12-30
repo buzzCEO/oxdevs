@@ -8,7 +8,9 @@ test('validates order and each completed payment amount',()=>{
   assert.equal(check(order,{...ok,amount:'10000',paymentDetails:[{...ok.paymentDetails[0],amount:'10000'}]}),'paid');
   for(const bad of [{orderId:'P2'},{amount:1},{currency:'USD'},{paymentDetails:[]},{paymentDetails:[{...ok.paymentDetails[0],amount:1}]}])
     assert.equal(check(order,{...ok,...bad}),'mismatch');
-  assert.equal(check(order,{...ok,state:'PENDING'}),'pending');
+  assert.equal(check(order,{...ok,state:'PENDING',paymentDetails:[{state:'PENDING',amount:10000,transactionId:'T1'}]}),'pending');
+  assert.equal(check(order,{...ok,state:'FAILED'}),'paid');
+  assert.equal(check(order,{...ok,state:'EXPIRED',paymentDetails:[] }),'failed');
   assert.equal(check(order,{...ok,paymentDetails:[...ok.paymentDetails,{state:'COMPLETED',amount:9000,transactionId:'T2'}]}),'mismatch');
 });
 test('deduplicates provider transaction IDs and keeps all unique completed attempts',()=>{
