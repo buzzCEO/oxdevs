@@ -101,6 +101,7 @@ function product(id) {
     (externalLink
       ? "<a class=\"btn\" href=\"" + externalLink + "\" target=\"_blank\" rel=\"noopener noreferrer\">" + buttonLabel + "</a>"
       : "<button class=\"btn\" disabled>Coming soon</button>") +
+    (Number(item.price) > 0 ? "<p>After checkout, connect your BuiltByBit account in <a href=\"#/account\">My Orders</a> to receive automatic delivery.</p>" : "") +
     "<a class=\"btn\" href=\"#/support\">Get support</a>" +
     ["Description", "Features", "Included files", "Compatibility", "Requirements", "Installation", "Version", "Changelog", "Last updated"]
       .map((title, index) => {
