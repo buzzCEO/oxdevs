@@ -31,3 +31,12 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: Package website source
+        run: git archive --format=zip --prefix=oxdevs-web/ HEAD OX-DEVS-COMPLETE/oxdevs-web > oxdevs-complete.zip
+      - name: Upload website ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: oxdevs-complete-${{ github.sha }}
+          path: oxdevs-complete.zip
+          if-no-files-found: error
+          retention-days: 7
