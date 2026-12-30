@@ -57,11 +57,11 @@ service cloud.firestore {
     }
 
     match /orders/{id} {
-      allow read: if admin() || (signed() && resource.data.email == request.auth.token.email);
+      allow read: if admin() || (signed() && (resource.data.email == request.auth.token.email || resource.data.uid == request.auth.uid));
       allow write: if admin();
     }
 
-    match /requests/{id} {
+    // BuiltByBit resource delivery mappings contain protected file keys and are founder-only.\n    match /builtbybitResources/{id} {\n      allow read, write: if admin();\n    }\n\n    // Raw purchase events are private and can only be inspected by the founder.\n    match /builtbybitPurchaseEvents/{id} {\n      allow read: if admin();\n    }\n\n    match /requests/{id} {
       allow read, update, delete: if admin();
       allow create: if signed()
         && request.resource.data.keys().hasAll(['orderId', 'email', 'why', 'status'])
