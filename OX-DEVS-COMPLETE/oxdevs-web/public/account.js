@@ -80,9 +80,23 @@ window.oxAccount = async (page, element) => {
 };
 
 async function renderOrders(element) {
-  const orders = await all(query(collection(db, "orders"), where("email", "==", user.email)));
+  const [uidOrders, emailOrders, bbStatus] = await Promise.all([
+    all(query(collection(db, "orders"), where("uid", "==", user.uid))),
+    all(query(collection(db, "orders"), where("email", "==", user.email))),
+    fetch("/api/builtbybit/status", { headers: { authorization: "Bearer " + await user.getIdToken() }, cache: "no-store" })
+      .then(async response => response.ok ? response.json() : { linked: false, unavailable: true })
+      .catch(() => ({ linked: false, unavailable: true }))
+  ]);
+  const orders = [...new Map([...uidOrders, ...emailOrders].map(order => [order.id, order])).values()];
   element.innerHTML = "<h1>My Orders</h1><p>" + esc(user.email) +
     " <button class=\"btn\" id=\"sign-out\">Sign out</button></p>" +
+    "<section class=\"card\"><h2>BuiltByBit account</h2>" +
+    (bbStatus.linked
+      ? "<p>Connected as <b>" + esc(bbStatus.username || "BuiltByBit member") + "</b>.</p>"
+      : bbStatus.unavailable
+        ? "<p>BuiltByBit linking is not configured yet.</p>"
+        : "<p>Connect the BuiltByBit account you use to purchase products. Purchases can then be matched automatically.</p><button class=\"btn\" id=\"connect-builtbybit\">Connect BuiltByBit</button>") +
+    "</section>" +
     (orders.map(order => {
       const canDownload = order.status === "verified" && safeKey.test(order.file || "");
       return "<article class=\"card\"><h3>" + esc(order.product || "Digital product") + "</h3>" +
@@ -97,6 +111,16 @@ async function renderOrders(element) {
     }).join("<br>") || "<p>No orders found for this account. If you purchased through BuiltByBit, contact support with your order details.</p>");
 
   bind("#sign-out", () => signOut(auth));
+  bind("#connect-builtbybit", async button => {
+    button.disabled = true;
+    const response = await fetch("/api/builtbybit/start", {
+      method: "POST",
+      headers: { authorization: "Bearer " + await user.getIdToken() }
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result.authorizationUrl) throw new Error(result.error || "Could not start BuiltByBit linking.");
+    window.location.assign(result.authorizationUrl);
+  });
   bind("[data-download-order]", async button => {
     const orderId = button.dataset.downloadOrder;
     const total = [];
@@ -146,6 +170,7 @@ async function renderOrders(element) {
 
 const PRODUCT_FIELDS = [
   "name", "category", "price", "image", "builtByBitUrl", "downloadUrl",
+  "builtByBitResourceId", "deliveryFile", "deliveryFileName",
   "tags", "description", "features", "files", "compatibility", "requirements",
   "installation", "version", "changelog", "updated", "gallery"
 ];
@@ -158,12 +183,14 @@ async function renderAdmin(element) {
     return;
   }
 
-  const [products, orders, requests, applications, reviews] = await Promise.all([
+  const [products, orders, requests, applications, reviews, bbResources, bbEvents] = await Promise.all([
     all(collection(db, "products")),
     all(collection(db, "orders")),
     all(collection(db, "requests")),
     all(collection(db, "applications")),
-    all(collection(db, "reviews"))
+    all(collection(db, "reviews")),
+    all(collection(db, "builtbybitResources")),
+    all(collection(db, "builtbybitPurchaseEvents"))
   ]);
   const customers = [...new Set(orders.map(order => order.email).filter(Boolean))];
 
@@ -177,7 +204,8 @@ async function renderAdmin(element) {
     "<label><input type=\"checkbox\" id=\"product-published\"> Published</label>" +
     "<label><input type=\"checkbox\" id=\"product-featured\"> Featured</label></div>" +
     "<button class=\"btn\" id=\"save-product\">Save product</button> <button class=\"btn\" id=\"delete-product\">Delete product</button>" +
-    "<h2>Manual order verification</h2><p>Verify the transaction in BuiltByBit before marking it verified. A return redirect is not payment proof.</p>" +
+    "<h2>Automatic BuiltByBit delivery</h2><p>For each paid product, set its BuiltByBit resource ID and assign its protected delivery file in the product editor. Buyers must connect their BuiltByBit account in My Orders. Configure the purchase webhook using BUILTBYBIT_SETUP.md. Manual verification remains available as a fallback.</p>" +
+    "<h2>Manual order verification</h2><p>Use this only as a fallback or for exceptions. Verify the transaction in BuiltByBit before marking it verified.</p>" +
     "<div class=\"form\">" +
     ["orderId", "email", "product", "file", "fileName"].map(field =>
       "<label>" + esc(field) + "<input id=\"order-" + field + "\"></label>").join("") +
@@ -187,6 +215,9 @@ async function renderAdmin(element) {
     "<h3>Existing orders</h3>" +
     (orders.map(order => "<p>" + esc(order.id) + ": " + esc(order.email) + ", " + esc(order.product) + ", " +
       esc(order.status) + "</p>").join("") || "<p>No orders yet.</p>") +
+    "<h2>Pending BuiltByBit purchase events</h2>" +
+    (bbEvents.filter(event => event.status !== "processed").map(event => "<p>Buyer " + esc(event.buyerId) + " · Resource " + esc(event.resourceId) + " · " + esc(event.status) + "</p>").join("") || "<p>None.</p>") +
+    "<button class=\"btn\" id=\"retry-bb-events\">Retry pending BuiltByBit events</button>" +
     "<h2>Customers</h2>" + (customers.map(email => "<p>" + esc(email) + "</p>").join("") || "<p>No customers yet.</p>") +
     "<h2>File requests</h2>" +
     (requests.map(request => "<p>" + esc(request.orderId) + ", " + esc(request.email) + ": " + esc(request.why) +
@@ -204,8 +235,9 @@ async function renderAdmin(element) {
   const pick = document.getElementById("product-pick");
   pick.onchange = () => {
     const product = products.find(item => item.id === pick.value) || {};
+    const mapping = bbResources.find(item => item.productId === product.id) || {};
     PRODUCT_FIELDS.forEach(field => {
-      const current = product[field];
+      const current = field === "deliveryFile" ? mapping.file : field === "deliveryFileName" ? mapping.fileName : product[field];
       document.getElementById("product-" + field).value = Array.isArray(current) ? current.join("\n") : (current ?? "");
     });
     document.getElementById("product-published").checked = !!product.published;
@@ -215,6 +247,13 @@ async function renderAdmin(element) {
   bind("#save-product", async () => {
     const product = {};
     PRODUCT_FIELDS.forEach(field => { product[field] = value("product-" + field); });
+    const resourceId = product.builtByBitResourceId.trim();
+    const deliveryFile = product.deliveryFile.trim();
+    const deliveryFileName = product.deliveryFileName.trim();
+    delete product.deliveryFile;
+    delete product.deliveryFileName;
+    if (resourceId && !/^[0-9]{1,24}$/.test(resourceId)) return alert("BuiltByBit resource ID must contain only digits.");
+    if (resourceId && (!safeKey.test(deliveryFile) || !deliveryFileName)) return alert("Add a protected delivery file key and original filename for automatic delivery.");
     product.price = Number(product.price || 0);
     if (!Number.isFinite(product.price) || product.price < 0) return alert("Enter a valid non-negative price.");
     if (!product.name) return alert("Product name is required.");
@@ -229,8 +268,21 @@ async function renderAdmin(element) {
     product.published = document.getElementById("product-published").checked;
     product.featured = document.getElementById("product-featured").checked;
     const productId = pick.value;
+    let savedProductId = productId;
     if (productId) await setDoc(doc(db, "products", productId), product);
-    else await addDoc(collection(db, "products"), product);
+    else savedProductId = (await addDoc(collection(db, "products"), product)).id;
+    for (const oldMapping of bbResources.filter(item => item.productId === savedProductId && item.resourceId !== resourceId)) {
+      await deleteDoc(doc(db, "builtbybitResources", oldMapping.resourceId));
+    }
+    if (resourceId) {
+      await setDoc(doc(db, "builtbybitResources", resourceId), {
+        resourceId, productId: savedProductId, productName: product.name,
+        file: deliveryFile, fileName: deliveryFileName, enabled: true
+      });
+      try {
+        await fetch("/api/builtbybit/reprocess", { method: "POST", headers: { authorization: "Bearer " + await user.getIdToken() } });
+      } catch {}
+    }
     alert("Product saved.");
     await renderAdmin(element);
   });
@@ -239,6 +291,9 @@ async function renderAdmin(element) {
     if (!pick.value) return alert("Choose a product first.");
     if (!confirm("Delete this product? Existing orders will not be deleted.")) return;
     await deleteDoc(doc(db, "products", pick.value));
+    for (const mapping of bbResources.filter(item => item.productId === pick.value)) {
+      await deleteDoc(doc(db, "builtbybitResources", mapping.resourceId));
+    }
     await renderAdmin(element);
   });
 
@@ -261,6 +316,15 @@ async function renderAdmin(element) {
       date: new Date().toISOString().slice(0, 10)
     });
     alert("Order saved.");
+    await renderAdmin(element);
+  });
+
+  bind("#retry-bb-events", async button => {
+    button.disabled = true;
+    const response = await fetch("/api/builtbybit/reprocess", { method: "POST", headers: { authorization: "Bearer " + await user.getIdToken() } });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || "Could not retry BuiltByBit events.");
+    alert("Processed " + Number(result.processed || 0) + " pending purchase event(s).");
     await renderAdmin(element);
   });
 
