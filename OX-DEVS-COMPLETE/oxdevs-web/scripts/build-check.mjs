@@ -8,7 +8,11 @@ const required = [
   "public/index.html", "public/style.css", "public/app.js", "public/extra.js",
   "public/ui.js", "public/account.js", "public/config.js", "public/logo-white.png",
   "public/logo.jpg", "public/favicon.png", "public/banner.jpg",
-  "netlify/functions/files.mjs", "netlify/functions/applications.mjs",\n  "netlify/functions/_lib/firebase-rest.mjs", "netlify/functions/_lib/builtbybit-core.mjs",\n  "netlify/functions/builtbybit-start.mjs", "netlify/functions/builtbybit-callback.mjs",\n  "netlify/functions/builtbybit-webhook.mjs", "netlify/functions/builtbybit-status.mjs",\n  "netlify/functions/builtbybit-reprocess.mjs", "BUILTBYBIT_SETUP.md",
+  "netlify/functions/files.mjs", "netlify/functions/applications.mjs",
+  "netlify/functions/_lib/firebase-rest.mjs", "netlify/functions/_lib/builtbybit-core.mjs",
+  "netlify/functions/builtbybit-start.mjs", "netlify/functions/builtbybit-callback.mjs",
+  "netlify/functions/builtbybit-webhook.mjs", "netlify/functions/builtbybit-status.mjs",
+  "netlify/functions/builtbybit-reprocess.mjs", "BUILTBYBIT_SETUP.md",
   "firestore.rules", "netlify.toml", ".env.example"
 ];
 for (const file of required) {
@@ -20,7 +24,11 @@ for (const script of ["config.js", "app.js", "extra.js", "ui.js", "account.js"])
 }
 const jsFiles = [
   "public/app.js", "public/extra.js", "public/ui.js", "public/account.js",
-  "public/config.js", "netlify/functions/files.mjs", "netlify/functions/applications.mjs",\n  "netlify/functions/_lib/firebase-rest.mjs", "netlify/functions/_lib/builtbybit-core.mjs",\n  "netlify/functions/builtbybit-start.mjs", "netlify/functions/builtbybit-callback.mjs",\n  "netlify/functions/builtbybit-webhook.mjs", "netlify/functions/builtbybit-status.mjs",\n  "netlify/functions/builtbybit-reprocess.mjs"
+  "public/config.js", "netlify/functions/files.mjs", "netlify/functions/applications.mjs",
+  "netlify/functions/_lib/firebase-rest.mjs", "netlify/functions/_lib/builtbybit-core.mjs",
+  "netlify/functions/builtbybit-start.mjs", "netlify/functions/builtbybit-callback.mjs",
+  "netlify/functions/builtbybit-webhook.mjs", "netlify/functions/builtbybit-status.mjs",
+  "netlify/functions/builtbybit-reprocess.mjs"
 ];
 for (const file of jsFiles) {
   const result = spawnSync(process.execPath, ["--check", path.join(root, file)], { encoding: "utf8" });
