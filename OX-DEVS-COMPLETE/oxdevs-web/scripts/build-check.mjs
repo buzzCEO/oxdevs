@@ -9,7 +9,7 @@ const required = [
   "public/ui.js", "public/account.js", "public/config.js", "public/logo-white.png",
   "public/logo.jpg", "public/favicon.png", "public/banner.jpg",
   "netlify/functions/files.mjs", "netlify/functions/applications.mjs",
-  "firestore.rules", "netlify.toml"
+  "firestore.rules", "netlify.toml", ".env.example"
 ];
 for (const file of required) {
   if (!fs.existsSync(path.join(root, file))) throw new Error("Missing required file: " + file);
