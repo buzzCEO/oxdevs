@@ -1,20 +1,92 @@
-let content=[];
-const of=t=>content.filter(x=>x.type==t);
-const block=l=>l.map(x=>`<details open><summary>${esc(x.title)} ${esc(x.version)}</summary><p class="text">${esc(x.body)}</p></details>`).join('')||'<p>Nothing published yet.</p>';
-const base=route;
-route=function(){
- let h=location.hash;try{h=decodeURIComponent(h)}catch{}const [,a,b]=h.split('/');
- base();
- if(a=='updates')app.innerHTML='<h1>Product updates</h1>'+block(of('update'));
- else if(a=='rewards')app.innerHTML='<h1>Member rewards</h1>'+block(of('reward'));
- else if(a=='faq'){of('faq').forEach(x=>{if(!FAQ.some(f=>f[0]==esc(x.title)))FAQ.push([esc(x.title),esc(x.body)])});base()}
- else if(a=='policies'){const p=of('policy').find(x=>x.title.toLowerCase()==b);if(p)app.innerHTML=`<h1>${esc(p.title)}</h1><p class="text">${esc(p.body)}</p>`}
- else if(a=='sell'){app.innerHTML=`<h1>Become a creator</h1><p class="text">Submit work you own or may distribute, with a preview link. Every application is reviewed by hand and nothing is published automatically.</p><div class="form">${['name','discord','email','portfolio','category','description','preview'].map(f=>`<label>${f}<input id="a_${f}" maxlength="1000"></label>`).join('')}</div><input id="hp" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px"><button class="btn" id="send">Send application</button><p id="msg" role="status"></p>`;
-  $('#send').onclick=async()=>{if($('#hp').value)return;const f={};for(const i of app.querySelectorAll('.form input')){if(!i.value.trim())return $('#msg').textContent='Fill in every field.';f[i.id.slice(2)]={stringValue:i.value.trim()}}
-   const r=OX.projectId&&await fetch(`https://firestore.googleapis.com/v1/projects/${OX.projectId}/databases/(default)/documents/applications?key=${OX.apiKey}`,{method:'POST',body:JSON.stringify({fields:f})}).catch(()=>0);
-   $('#msg').textContent=r&&r.ok?'Application sent.':'Not sent. Email oxdevsteam@gmail.com instead.';if(r&&r.ok)$('#send').disabled=true}}
- else if(a=='p'){const p=products.find(x=>x.id==b);if(p)app.insertAdjacentHTML('beforeend',[].concat(p.gallery||[]).filter(url).map(u=>`<img class="cover" src="${url(u)}" alt="">`).join('')+`<p><a href="#/updates">Product updates</a></p><h2>Related</h2>${cards(products.filter(x=>x.category==p.category&&x.id!=p.id).slice(0,4))}`)}
- else if(!a){const sec=(t,l)=>l.length?`<h2>${t}</h2>${cards(l.slice(0,4))}`:'',cat=c=>products.filter(p=>p.category==c);
-  app.insertAdjacentHTML('beforeend',sec('Deluxe systems',cat('Deluxe Systems'))+sec('Asset packs',cat('Asset Packs'))+sec('Free resources',products.filter(p=>!(p.price>0)))+sec('Latest releases',[...products].sort((x,y)=>String(y.updated).localeCompare(x.updated)))+[['Member rewards','reward'],['Product updates','update'],['Customer reviews','review']].map(([t,k])=>of(k).length?`<h2>${t}</h2>${block(of(k).slice(0,3))}`:'').join('')+`<h2>Why OX DEVS</h2><p>Each product page states what is included, what it works with and how to install it.</p><h2>Community</h2><a class="btn" href="https://discord.gg/UDJJ5H86Fv">Join Discord</a><a class="btn" href="#/faq">Read the FAQs</a>`)}
+let content = [];
+const of = type => content.filter(item => item.type === type);
+const block = list => list.map(item =>
+  "<details><summary>" + esc(item.title) + " " + esc(item.version) + "</summary><p class=\"text\">" +
+  esc(item.body) + "</p></details>"
+).join("") || "<p>Nothing published yet.</p>";
+
+const previousRoute = route;
+route = function () {
+  let hash = location.hash;
+  try { hash = decodeURIComponent(hash); } catch {}
+  const [, page, parameter] = hash.split("/");
+  previousRoute();
+
+  if (page === "updates") appRoot.innerHTML = "<h1>Product updates</h1>" + block(of("update"));
+  else if (page === "rewards") appRoot.innerHTML = "<h1>Member rewards</h1>" + block(of("reward"));
+  else if (page === "faq") {
+    of("faq").forEach(item => {
+      if (!FAQ.some(entry => entry[0] === item.title)) FAQ.push([item.title, item.body]);
+    });
+    previousRoute();
+  } else if (page === "policies") {
+    const policy = of("policy").find(item => item.title.toLowerCase() === (parameter || "").toLowerCase());
+    if (policy) appRoot.innerHTML = "<h1>" + esc(policy.title) + "</h1><p class=\"text\">" + esc(policy.body) + "</p>";
+  } else if (page === "sell") {
+    appRoot.innerHTML =
+      "<h1>Become a creator</h1><p class=\"text\">Submit work you own or may distribute, with a portfolio and preview link. Every application is reviewed manually; submitting does not grant seller privileges.</p>" +
+      "<form id=\"creator-application\" class=\"form\">" +
+      "<label>Name<input name=\"name\" maxlength=\"80\" required></label>" +
+      "<label>Discord username<input name=\"discord\" maxlength=\"80\" required></label>" +
+      "<label>Email<input name=\"email\" type=\"email\" maxlength=\"254\" required></label>" +
+      "<label>Portfolio URL<input name=\"portfolio\" type=\"url\" maxlength=\"500\" placeholder=\"https://\" required></label>" +
+      "<label>Creator category<select name=\"category\" required><option value=\"\">Choose one</option>" +
+      ["Scripting", "Building", "UI design", "Modelling", "VFX", "Animation", "Other"].map(value =>
+        "<option value=\"" + value + "\">" + value + "</option>").join("") +
+      "</select></label>" +
+      "<label>Experience and description<textarea name=\"description\" minlength=\"20\" maxlength=\"3000\" rows=\"6\" required></textarea></label>" +
+      "<label>Work preview URL<input name=\"preview\" type=\"url\" maxlength=\"500\" placeholder=\"https://\" required></label>" +
+      "<label class=\"honeypot\" aria-hidden=\"true\">Website<input name=\"website\" tabindex=\"-1\" autocomplete=\"off\"></label>" +
+      "<button class=\"btn\" type=\"submit\" id=\"creator-submit\">Submit application</button><p id=\"creator-message\" role=\"status\"></p></form>";
+    const form = document.getElementById("creator-application");
+    form.onsubmit = async event => {
+      event.preventDefault();
+      const button = document.getElementById("creator-submit");
+      const message = document.getElementById("creator-message");
+      const data = Object.fromEntries(new FormData(form).entries());
+      button.disabled = true;
+      message.textContent = "Submitting…";
+      try {
+        const response = await fetch("/api/applications", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(data)
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || "The application could not be submitted.");
+        message.textContent = result.message || "Application submitted for manual review.";
+        form.reset();
+      } catch (error) {
+        message.textContent = error.message + " You can also contact oxdevsteam@gmail.com.";
+        button.disabled = false;
+      }
+    };
+  } else if (page === "p") {
+    const item = products.find(product => product.id === parameter);
+    if (item) {
+      const gallery = [].concat(item.gallery || []).map(image => url(image)
+        ? "<img class=\"cover\" src=\"" + url(image) + "\" alt=\"" + esc(item.name) + " gallery image\" loading=\"lazy\">"
+        : "").join("");
+      appRoot.insertAdjacentHTML("beforeend",
+        gallery + "<p><a href=\"#/updates\">Product updates</a></p><h2>Related products</h2>" +
+        cards(products.filter(product => product.category === item.category && product.id !== item.id).slice(0, 4)));
+    }
+  }
 };
-async function loadContent(){if(!OX.projectId)return;try{const r=await(await fetch(`https://firestore.googleapis.com/v1/projects/${OX.projectId}/databases/(default)/documents/content?pageSize=300&key=${OX.apiKey}`)).json();content=(r.documents||[]).map(d=>Object.fromEntries(Object.entries(d.fields).map(([k,v])=>[k,val(v)])))}catch{}}
+
+async function loadContent() {
+  if (!OX.projectId || !OX.apiKey) return;
+  try {
+    const response = await fetch(
+      "https://firestore.googleapis.com/v1/projects/" + encodeURIComponent(OX.projectId) +
+      "/databases/(default)/documents/content?pageSize=300&key=" + encodeURIComponent(OX.apiKey)
+    );
+    if (!response.ok) return;
+    const result = await response.json();
+    content = (result.documents || []).map(document => Object.fromEntries(
+      Object.entries(document.fields || {}).map(([key, field]) => [key, val(field)])
+    ));
+  } catch {
+    content = [];
+  }
+}
