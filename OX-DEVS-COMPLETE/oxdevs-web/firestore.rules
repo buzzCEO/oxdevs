@@ -7,10 +7,12 @@ service cloud.firestore {
     function admin() {
       return signed() && exists(/databases/$(db)/documents/admins/$(request.auth.uid));
     }
+
     match /content/{id} {
       allow read: if true;
       allow write: if admin();
     }
+
     match /applications/{id} {
       allow get, list, update, delete: if admin();
       allow create: if
@@ -44,17 +46,21 @@ service cloud.firestore {
         && request.resource.data.status == 'pending'
         && request.resource.data.createdAt is timestamp;
     }
+
     match /admins/{uid} {
       allow get: if request.auth != null && request.auth.uid == uid;
     }
+
     match /products/{id} {
       allow read: if resource.data.published == true || admin();
       allow write: if admin();
     }
+
     match /orders/{id} {
       allow read: if admin() || (signed() && resource.data.email == request.auth.token.email);
       allow write: if admin();
     }
+
     match /requests/{id} {
       allow read, update, delete: if admin();
       allow create: if signed()
@@ -68,14 +74,18 @@ service cloud.firestore {
         && request.resource.data.why.size() <= 1000
         && get(/databases/$(db)/documents/orders/$(request.resource.data.orderId)).data.email == request.auth.token.email;
     }
+
+    // Public reads expose only published reviews. Review documents contain no email.
     match /reviews/{id} {
       allow read: if resource.data.status == 'published' || admin();
       allow create: if signed()
-        && request.resource.data.keys().hasAll(['productId', 'email', 'rating', 'body', 'status', 'createdAt'])
-        && request.resource.data.keys().hasOnly(['productId', 'email', 'rating', 'body', 'status', 'createdAt'])
+        && request.resource.data.keys().hasAll(['productId', 'rating', 'body', 'status', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['productId', 'rating', 'body', 'status', 'createdAt'])
         && request.resource.data.productId is string
         && request.resource.data.productId.size() <= 128
-        && request.resource.data.email == request.auth.token.email
+        && id == request.resource.data.productId + '_' + request.auth.uid
+        && exists(/databases/$(db)/documents/products/$(request.resource.data.productId))
+        && get(/databases/$(db)/documents/products/$(request.resource.data.productId)).data.published == true
         && request.resource.data.rating is int
         && request.resource.data.rating >= 1
         && request.resource.data.rating <= 5
