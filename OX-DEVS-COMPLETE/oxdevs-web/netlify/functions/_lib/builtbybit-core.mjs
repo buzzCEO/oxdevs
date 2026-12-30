@@ -67,6 +67,12 @@ export async function processPurchaseEvent(db, eventId, event) {
   const safeEvent = storedEvent(event);
   const resourceId = safeEvent.resourceId;
   const buyerId = safeEvent.buyerId;
+  if (safeEvent.addonId || safeEvent.bundleId) {
+    await db.setDocument("builtbybitPurchaseEvents/" + eventId, {
+      ...safeEvent, status: "unsupported_purchase_variant", updatedAt: new Date().toISOString()
+    });
+    return "unsupported_purchase_variant";
+  }
   const mapping = await db.getDocument("builtbybitResources/" + resourceId);
   if (!mapping || mapping.enabled === false ||
       !/^[A-Za-z0-9_-]{20,80}$/.test(String(mapping.file || "")) ||
