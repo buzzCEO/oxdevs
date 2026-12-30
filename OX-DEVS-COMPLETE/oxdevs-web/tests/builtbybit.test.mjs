@@ -151,6 +151,28 @@ test("valid purchase webhook creates an automatic verified order", async () => {
   assert.equal([...db.docs.keys()].filter(key => key.startsWith("orders/")).length, 1);
 });
 
+test("accepts bundle-only purchases as manual-review events rather than retry errors", async () => {
+  const db = fakeDb();
+  const handler = createWebhookHandler({
+    env: { BUILTBYBIT_WEBHOOK_SECRET: SECRET },
+    createDb: () => db
+  });
+  const response = await handler(webhookRequest({
+    secret: SECRET,
+    resource_id: "",
+    buyer_id: "67890",
+    purchase_title: "OX DEVS Bundle",
+    final_price: "14.99 USD",
+    purchase_date: "1790000000",
+    bundle_id: "98765",
+    bundle_title: "Systems Bundle"
+  }));
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.status, "unsupported_purchase_variant");
+  assert.equal([...db.docs.keys()].filter(key => key.startsWith("orders/")).length, 0);
+});
+
 test("rejects malformed purchase webhook identifiers", async () => {
   const handler = createWebhookHandler({
     env: { BUILTBYBIT_WEBHOOK_SECRET: SECRET },
