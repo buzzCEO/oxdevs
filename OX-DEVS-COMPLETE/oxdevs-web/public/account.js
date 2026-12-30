@@ -1,47 +1,399 @@
-import{initializeApp}from'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
-import{getAuth,GoogleAuthProvider,signInWithPopup,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendEmailVerification,sendPasswordResetEmail,signOut,onAuthStateChanged}from'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
-import{getFirestore,collection,doc,getDoc,getDocs,setDoc,addDoc,updateDoc,deleteDoc,query,where}from'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
-let auth,db,user;
-if(OX.projectId){const a=initializeApp({apiKey:OX.apiKey,projectId:OX.projectId,authDomain:OX.projectId+'.firebaseapp.com'});auth=getAuth(a);db=getFirestore(a);onAuthStateChanged(auth,u=>{user=u;if(/#\/(account|admin)/.test(location.hash))route()})}
-const all=async q=>(await getDocs(q)).docs.map(d=>({id:d.id,...d.data()}));
-const on=(s,f)=>document.querySelectorAll(s).forEach(e=>e.onclick=async()=>{try{await f(e)}catch(x){alert('That did not work: '+(x.code||x.message))}});
-window.oxAccount=async(page,el)=>{
- if(!auth){el.innerHTML='<h1>Account</h1><p>Sign-in is not connected yet.</p>';return}
- if(!user){el.innerHTML='<h1>Sign in</h1><p>Signing in with Google also creates your account.</p><button class="btn" id="in">Continue with Google</button><div class="form"><input id="em" type="email" placeholder="Email" aria-label="Email"><input id="pw" type="password" placeholder="Password" aria-label="Password"></div><button class="btn" id="li">Sign in</button><button class="btn" id="reg">Create account</button><button class="btn" id="rs">Reset password</button>';on('#li',()=>signInWithEmailAndPassword(auth,$('#em').value,$('#pw').value));on('#reg',async()=>{const c=await createUserWithEmailAndPassword(auth,$('#em').value,$('#pw').value);await sendEmailVerification(c.user);alert('Check your email to verify, then sign in again.')});on('#rs',async()=>{await sendPasswordResetEmail(auth,$('#em').value);alert('If that account exists, a reset email is on its way.')});on('#in',()=>signInWithPopup(auth,new GoogleAuthProvider()));return}
- if(!user.emailVerified){el.innerHTML='<h1>Verify your email</h1><p>Open the link we emailed you, then sign out and back in.</p><button class="btn" id="out">Sign out</button>';on('#out',()=>signOut(auth));return}
- try{await(page=='admin'?admin(el):orders(el))}catch(x){el.innerHTML=`<p>Could not load this page (${esc(x.code||x.message)}).</p>`}
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+import {
+  getAuth, GoogleAuthProvider, signInWithPopup, signInWithEmailAndPassword,
+  createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail,
+  signOut, onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+import {
+  getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc,
+  updateDoc, deleteDoc, query, where, serverTimestamp
+} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+let auth, db, user;
+if (OX.projectId && OX.apiKey) {
+  const app = initializeApp({
+    apiKey: OX.apiKey,
+    projectId: OX.projectId,
+    authDomain: OX.projectId + ".firebaseapp.com"
+  });
+  auth = getAuth(app);
+  db = getFirestore(app);
+  onAuthStateChanged(auth, currentUser => {
+    user = currentUser;
+    if (/#\/(account|admin)/.test(location.hash)) route();
+  });
+}
+
+const all = async q => (await getDocs(q)).docs.map(d => ({ id: d.id, ...d.data() }));
+const bind = (selector, fn) => document.querySelectorAll(selector).forEach(element => {
+  element.onclick = async () => {
+    try { await fn(element); }
+    catch (error) { alert("That action failed: " + (error.code || error.message || "Unknown error")); }
+  };
+});
+const value = id => {
+  const element = document.getElementById(id);
+  return element ? element.value.trim() : "";
 };
-async function orders(el){
- const l=await all(query(collection(db,'orders'),where('email','==',user.email)));
- el.innerHTML=`<h1>My orders</h1><p>${esc(user.email)} <button class="btn" id="out">Sign out</button></p>`+(l.map(o=>`<div class="card"><h3>${esc(o.product)}</h3><p>Order ${esc(o.id)}, ${esc(o.date)}, ${esc(o.status)}</p>${o.status=='verified'&&url(o.fileUrl)?`<a class="btn" href="${url(o.fileUrl)}">Download</a>`:''}${o.status=='verified'&&o.file?`<button class="btn" data-f="${esc(o.id)}" data-n="${esc(o.file)}">Download file</button>`:''}<button class="btn" data-r="${esc(o.id)}">Request new file</button></div>`).join('<br>')||'<p>No orders for this email yet. If you bought something, open a support ticket.</p>');
- on('[data-f]',async e=>{const buf=[];for(let i=0,n=1;i<n;i++){const r=await fetch('/api/files?order='+encodeURIComponent(e.dataset.f)+'&part='+i,{headers:{authorization:'Bearer '+await user.getIdToken()}});if(!r.ok)throw Error(await r.text());n=+r.headers.get('x-parts')||1;buf.push(await r.blob())}const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(buf));a.download=e.dataset.n;a.click()});
- on('#out',()=>signOut(auth));
- on('[data-r]',async e=>{const why=prompt('Why do you need the file again?');if(!why)return;await addDoc(collection(db,'requests'),{orderId:e.dataset.r,email:user.email,why:why.slice(0,1000),status:'pending'});alert('Request sent. Check back here or in your support ticket.')});
+const safeKey = /^[A-Za-z0-9_-]{20,80}$/;
+const safeOrderId = /^[A-Za-z0-9_-]{1,128}$/;
+
+window.oxAccount = async (page, element) => {
+  if (!auth) {
+    element.innerHTML = "<h1>Account</h1><p>Sign-in is not connected yet. Configure the new Firebase project first.</p>";
+    return;
+  }
+  if (!user) {
+    element.innerHTML =
+      "<h1>Sign in</h1><p>Sign in with Google or your email account.</p>" +
+      "<button class=\"btn\" id=\"google-in\">Continue with Google</button>" +
+      "<div class=\"form\"><label>Email<input id=\"auth-email\" type=\"email\" autocomplete=\"email\"></label>" +
+      "<label>Password<input id=\"auth-password\" type=\"password\" autocomplete=\"current-password\"></label></div>" +
+      "<button class=\"btn\" id=\"email-in\">Sign in</button>" +
+      "<button class=\"btn\" id=\"register\">Create account</button>" +
+      "<button class=\"btn\" id=\"reset-password\">Reset password</button><p id=\"auth-message\" role=\"status\"></p>";
+    bind("#google-in", () => signInWithPopup(auth, new GoogleAuthProvider()));
+    bind("#email-in", () => signInWithEmailAndPassword(auth, value("auth-email"), value("auth-password")));
+    bind("#register", async () => {
+      const credential = await createUserWithEmailAndPassword(auth, value("auth-email"), value("auth-password"));
+      await sendEmailVerification(credential.user);
+      document.getElementById("auth-message").textContent = "Account created. Check your email for the verification link.";
+    });
+    bind("#reset-password", async () => {
+      await sendPasswordResetEmail(auth, value("auth-email"));
+      document.getElementById("auth-message").textContent = "If the account exists, a password-reset email has been sent.";
+    });
+    return;
+  }
+  if (!user.emailVerified) {
+    element.innerHTML = "<h1>Verify your email</h1><p>Open the verification link sent to " +
+      esc(user.email) + ", then sign out and sign in again.</p><button class=\"btn\" id=\"sign-out\">Sign out</button>";
+    bind("#sign-out", () => signOut(auth));
+    return;
+  }
+  try {
+    if (page === "admin") await renderAdmin(element);
+    else await renderOrders(element);
+  } catch (error) {
+    element.innerHTML = "<p>Could not load this page: " + esc(error.code || error.message) + "</p>";
+  }
+};
+
+async function renderOrders(element) {
+  const orders = await all(query(collection(db, "orders"), where("email", "==", user.email)));
+  element.innerHTML = "<h1>My Orders</h1><p>" + esc(user.email) +
+    " <button class=\"btn\" id=\"sign-out\">Sign out</button></p>" +
+    (orders.map(order => {
+      const canDownload = order.status === "verified" && safeKey.test(order.file || "");
+      return "<article class=\"card\"><h3>" + esc(order.product || "Digital product") + "</h3>" +
+        "<p>Order " + esc(order.id) + " · " + esc(order.date || "") + " · " + esc(order.status || "pending") + "</p>" +
+        (canDownload
+          ? "<button class=\"btn\" data-download-order=\"" + esc(order.id) + "\" data-download-name=\"" +
+            esc(order.fileName || "download.zip") + "\">Download protected file</button>"
+          : "<p>" + (order.status === "verified"
+              ? "The protected file has not been assigned yet. Contact support if this seems incorrect."
+              : "Your order is not verified yet.") + "</p>") +
+        "<button class=\"btn\" data-request-file=\"" + esc(order.id) + "\">Request a replacement file</button></article>";
+    }).join("<br>") || "<p>No orders found for this account. If you purchased through BuiltByBit, contact support with your order details.</p>");
+
+  bind("#sign-out", () => signOut(auth));
+  bind("[data-download-order]", async button => {
+    const orderId = button.dataset.downloadOrder;
+    const total = [];
+    let part = 0;
+    let partCount = 1;
+    button.disabled = true;
+    try {
+      do {
+        const response = await fetch("/api/files?order=" + encodeURIComponent(orderId) + "&part=" + part, {
+          headers: { authorization: "Bearer " + await user.getIdToken() },
+          cache: "no-store"
+        });
+        if (!response.ok) throw new Error(await response.text());
+        const headerCount = Number(response.headers.get("x-parts"));
+        if (!Number.isInteger(headerCount) || headerCount < 1 || headerCount > 128 || (part > 0 && headerCount !== partCount)) {
+          throw new Error("The download returned invalid file-part information.");
+        }
+        partCount = headerCount;
+        total.push(await response.blob());
+        part += 1;
+      } while (part < partCount);
+
+      const blobUrl = URL.createObjectURL(new Blob(total, { type: "application/octet-stream" }));
+      const anchor = document.createElement("a");
+      anchor.href = blobUrl;
+      anchor.download = button.dataset.downloadName || "download.zip";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+    } finally {
+      button.disabled = false;
+    }
+  });
+  bind("[data-request-file]", async button => {
+    const reason = prompt("Briefly explain why you need a replacement file.");
+    if (!reason || !reason.trim()) return;
+    await addDoc(collection(db, "requests"), {
+      orderId: button.dataset.requestFile,
+      email: user.email,
+      why: reason.trim().slice(0, 1000),
+      status: "pending"
+    });
+    alert("Replacement request submitted.");
+  });
 }
-const F=['name','category','price','image','builtByBitUrl','downloadUrl','tags','description','features','files','compatibility','requirements','installation','version','changelog','updated','gallery'];
-async function admin(el){
- if(!(await getDoc(doc(db,'admins',user.uid))).exists()){el.innerHTML=`<p>Founder access only. Your user ID: ${esc(user.uid)}</p>`;return}
- const [ps,os,rs]=await Promise.all(['products','orders','requests'].map(c=>all(collection(db,c))));
- el.innerHTML=`<h1>Founder dashboard</h1><h2>Product</h2><select id="pick"><option value="">New product</option>${ps.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select><div class="form">${F.map(f=>`<label>${f}<textarea id="p_${f}" rows="1"></textarea></label>`).join('')}<label><input type="checkbox" id="pub"> Published</label><label><input type="checkbox" id="feat"> Featured</label></div><button class="btn" id="save">Save product</button><button class="btn" id="del">Delete product</button>
- <h2>Add or verify an order</h2><div class="form">${['orderId','email','product','fileUrl','file'].map(f=>`<label>${f}<input id="o_${f}"></label>`).join('')}<label>status<select id="o_status"><option>pending</option><option>verified</option><option>rejected</option><option>refunded</option></select></label></div><button class="btn" id="os">Save order</button>
- ${os.map(o=>`<p>${esc(o.id)}: ${esc(o.email)}, ${esc(o.product)}, ${esc(o.status)}</p>`).join('')}
- <h2>File requests</h2>${rs.map(r=>`<p>${esc(r.orderId)}, ${esc(r.email)}: ${esc(r.why)} (${esc(r.status)}) ${['approved','rejected','resolved'].map(s=>`<button class="btn" data-id="${esc(r.id)}" data-s="${s}">${s}</button>`).join('')}</p>`).join('')||'<p>None.</p>'}`;
- const v=id=>$('#'+id).value.trim();
- $('#pick').onchange=()=>{const p=ps.find(x=>x.id==v('pick'))||{};F.forEach(f=>$('#p_'+f).value=[].concat(p[f]??'').join('\n'));$('#pub').checked=!!p.published;$('#feat').checked=!!p.featured};
- on('#save',async()=>{const d=Object.fromEntries(F.map(f=>[f,v('p_'+f)]));d.price=+d.price||0;if(d.price<0)return alert('Price cannot be negative.');if(['image','builtByBitUrl','downloadUrl'].some(k=>d[k]&&!url(d[k])))return alert('Links must start with https://');d.updated=d.updated||new Date().toISOString().slice(0,10);['tags','features','gallery'].forEach(f=>d[f]=d[f].split('\n').filter(Boolean));if(!d.name)return alert('Add a name.');if(d.price>0)d.downloadUrl='';d.published=$('#pub').checked;d.featured=$('#feat').checked;const id=v('pick');await(id?setDoc(doc(db,'products',id),d):addDoc(collection(db,'products'),d));alert('Saved. Refresh to update the shop.');admin(el)});
- on('#del',async()=>{if(v('pick')&&confirm('Delete this product?')){await deleteDoc(doc(db,'products',v('pick')));admin(el)}});
- on('#os',async()=>{const id=v('o_orderId'),status=v('o_status');if(!id||!v('o_email')||id.includes('/'))return alert('Enter an order ID (no slashes) and email.');await setDoc(doc(db,'orders',id),{email:v('o_email').toLowerCase(),product:v('o_product'),status,fileUrl:status=='verified'?v('o_fileUrl'):'',file:v('o_file'),date:new Date().toISOString().slice(0,10)});admin(el)});
- on('[data-s]',async e=>{await updateDoc(doc(db,'requests',e.dataset.id),{status:e.dataset.s});admin(el)});
- await extras(el);
+
+const PRODUCT_FIELDS = [
+  "name", "category", "price", "image", "builtByBitUrl", "downloadUrl",
+  "tags", "description", "features", "files", "compatibility", "requirements",
+  "installation", "version", "changelog", "updated", "gallery"
+];
+
+async function renderAdmin(element) {
+  const adminDocument = await getDoc(doc(db, "admins", user.uid));
+  if (!adminDocument.exists()) {
+    element.innerHTML = "<h1>Founder access only</h1><p>Your Firebase user ID is:</p><code>" +
+      esc(user.uid) + "</code><p>Create a document with this ID in the admins collection of the NEW Firebase project.</p>";
+    return;
+  }
+
+  const [products, orders, requests, applications, reviews] = await Promise.all([
+    all(collection(db, "products")),
+    all(collection(db, "orders")),
+    all(collection(db, "requests")),
+    all(collection(db, "applications")),
+    all(collection(db, "reviews"))
+  ]);
+  const customers = [...new Set(orders.map(order => order.email).filter(Boolean))];
+
+  element.innerHTML =
+    "<h1>Founder Dashboard</h1><p>Signed in as " + esc(user.email) +
+    " <button class=\"btn\" id=\"sign-out\">Sign out</button></p>" +
+    "<h2>Product management</h2><select id=\"product-pick\"><option value=\"\">New product</option>" +
+    products.map(p => "<option value=\"" + esc(p.id) + "\">" + esc(p.name) + "</option>").join("") +
+    "</select><div class=\"form\">" +
+    PRODUCT_FIELDS.map(field => "<label>" + esc(field) + "<textarea id=\"product-" + field + "\" rows=\"1\"></textarea></label>").join("") +
+    "<label><input type=\"checkbox\" id=\"product-published\"> Published</label>" +
+    "<label><input type=\"checkbox\" id=\"product-featured\"> Featured</label></div>" +
+    "<button class=\"btn\" id=\"save-product\">Save product</button> <button class=\"btn\" id=\"delete-product\">Delete product</button>" +
+    "<h2>Manual order verification</h2><p>Verify the transaction in BuiltByBit before marking it verified. A return redirect is not payment proof.</p>" +
+    "<div class=\"form\">" +
+    ["orderId", "email", "product", "file", "fileName"].map(field =>
+      "<label>" + esc(field) + "<input id=\"order-" + field + "\"></label>").join("") +
+    "<label>Status<select id=\"order-status\"><option value=\"pending\">Pending</option><option value=\"verified\">Verified</option>" +
+    "<option value=\"rejected\">Rejected</option><option value=\"refunded\">Refunded</option></select></label></div>" +
+    "<button class=\"btn\" id=\"save-order\">Save order</button>" +
+    "<h3>Existing orders</h3>" +
+    (orders.map(order => "<p>" + esc(order.id) + ": " + esc(order.email) + ", " + esc(order.product) + ", " +
+      esc(order.status) + "</p>").join("") || "<p>No orders yet.</p>") +
+    "<h2>Customers</h2>" + (customers.map(email => "<p>" + esc(email) + "</p>").join("") || "<p>No customers yet.</p>") +
+    "<h2>File requests</h2>" +
+    (requests.map(request => "<p>" + esc(request.orderId) + ", " + esc(request.email) + ": " + esc(request.why) +
+      " (" + esc(request.status) + ") " +
+      ["approved", "rejected", "resolved"].map(status => "<button class=\"btn\" data-request-status=\"" + esc(status) +
+        "\" data-request-id=\"" + esc(request.id) + "\">" + esc(status) + "</button>").join("") + "</p>").join("") || "<p>None.</p>") +
+    "<h2>Review moderation</h2>" +
+    (reviews.map(review => "<article class=\"card\"><p>Product: " + esc(review.productId) + " · " +
+      esc(review.email) + " · " + esc(review.rating) + "/5</p><p>" + esc(review.body) + "</p><p>Status: " +
+      esc(review.status) + "</p>" +
+      ["published", "rejected"].map(status => "<button class=\"btn\" data-review-status=\"" + status +
+        "\" data-review-id=\"" + esc(review.id) + "\">" + status + "</button>").join("") + "</article>").join("") || "<p>No reviews yet.</p>");
+
+  bind("#sign-out", () => signOut(auth));
+  const pick = document.getElementById("product-pick");
+  pick.onchange = () => {
+    const product = products.find(item => item.id === pick.value) || {};
+    PRODUCT_FIELDS.forEach(field => {
+      const current = product[field];
+      document.getElementById("product-" + field).value = Array.isArray(current) ? current.join("\n") : (current ?? "");
+    });
+    document.getElementById("product-published").checked = !!product.published;
+    document.getElementById("product-featured").checked = !!product.featured;
+  };
+
+  bind("#save-product", async () => {
+    const product = {};
+    PRODUCT_FIELDS.forEach(field => { product[field] = value("product-" + field); });
+    product.price = Number(product.price || 0);
+    if (!Number.isFinite(product.price) || product.price < 0) return alert("Enter a valid non-negative price.");
+    if (!product.name) return alert("Product name is required.");
+    if (["image", "builtByBitUrl", "downloadUrl"].some(field => product[field] && !url(product[field]))) {
+      return alert("Product links must use HTTPS.");
+    }
+    ["tags", "features", "gallery"].forEach(field => {
+      product[field] = product[field].split("\n").map(item => item.trim()).filter(Boolean);
+    });
+    product.updated = product.updated || new Date().toISOString().slice(0, 10);
+    if (product.price > 0) product.downloadUrl = "";
+    product.published = document.getElementById("product-published").checked;
+    product.featured = document.getElementById("product-featured").checked;
+    const productId = pick.value;
+    if (productId) await setDoc(doc(db, "products", productId), product);
+    else await addDoc(collection(db, "products"), product);
+    alert("Product saved.");
+    await renderAdmin(element);
+  });
+
+  bind("#delete-product", async () => {
+    if (!pick.value) return alert("Choose a product first.");
+    if (!confirm("Delete this product? Existing orders will not be deleted.")) return;
+    await deleteDoc(doc(db, "products", pick.value));
+    await renderAdmin(element);
+  });
+
+  bind("#save-order", async () => {
+    const orderId = value("order-orderId");
+    const email = value("order-email");
+    const status = value("order-status");
+    const file = value("order-file");
+    const fileName = value("order-fileName");
+    if (!safeOrderId.test(orderId)) return alert("Order ID may contain only letters, numbers, underscores and hyphens.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return alert("Enter the buyer's exact Firebase email address.");
+    if (!value("order-product")) return alert("Product name is required.");
+    if (status === "verified" && (!safeKey.test(file) || !fileName)) {
+      return alert("A verified order needs a protected file key and original filename. Upload the file first.");
+    }
+    await setDoc(doc(db, "orders", orderId), {
+      email, product: value("order-product"), status,
+      file: status === "verified" ? file : "",
+      fileName: status === "verified" ? fileName.slice(0, 180) : "",
+      date: new Date().toISOString().slice(0, 10)
+    });
+    alert("Order saved.");
+    await renderAdmin(element);
+  });
+
+  bind("[data-request-status]", async button => {
+    await updateDoc(doc(db, "requests", button.dataset.requestId), { status: button.dataset.requestStatus });
+    await renderAdmin(element);
+  });
+  bind("[data-review-status]", async button => {
+    await updateDoc(doc(db, "reviews", button.dataset.reviewId), { status: button.dataset.reviewStatus });
+    await renderAdmin(element);
+  });
+
+  await renderAdminExtras(element);
 }
-async function extras(el){
- const [cs,as]=await Promise.all(['content','applications'].map(c=>all(collection(db,c))));
- el.insertAdjacentHTML('beforeend',`<h2>Upload a paid file</h2><input type="file" id="up"><button class="btn" id="upb">Upload</button>
- <h2>Content</h2><p>For a policy, the title is Terms, Refunds or Privacy.</p><select id="cp"><option value="">New entry</option>${cs.map(c=>`<option value="${esc(c.id)}">${esc(c.type)}: ${esc(c.title)}</option>`).join('')}</select><div class="form"><select id="ct">${['faq','update','reward','review','policy'].map(t=>`<option>${t}</option>`).join('')}</select><input id="ch" placeholder="Title"><input id="cv" placeholder="Version (updates)"><textarea id="cb" rows="6" placeholder="Text"></textarea></div><button class="btn" id="cs">Save entry</button><button class="btn" id="cd">Delete entry</button>
- <h2>Creator applications</h2>${as.map(a=>`<p class="text">${esc(Object.entries(a).filter(([k])=>k!='id').map(([k,v])=>k+': '+v).join('\n'))}</p>`).join('')||'<p>None.</p>'}`);
- on('#upb',async()=>{const f=$('#up').files[0];if(!f)return;const key=f.name.replace(/[^\w.-]/g,'_'),S=3500000,n=Math.ceil(f.size/S)||1;for(let i=0;i<n;i++){const r=await fetch(`/api/files?key=${encodeURIComponent(key)}&part=${i}&parts=${n}`,{method:'POST',headers:{authorization:'Bearer '+await user.getIdToken()},body:f.slice(i*S,(i+1)*S)});if(!r.ok)return alert('Upload failed: '+await r.text())}alert('Uploaded. Enter this as the order file: '+key)});
- $('#cp').onchange=()=>{const c=cs.find(x=>x.id==$('#cp').value)||{};$('#ct').value=c.type||'faq';$('#ch').value=c.title||'';$('#cv').value=c.version||'';$('#cb').value=c.body||''};
- on('#cs',async()=>{const d={type:$('#ct').value,title:$('#ch').value.trim(),version:$('#cv').value.trim(),body:$('#cb').value},id=$('#cp').value;if(!d.title)return alert('Add a title.');await(id?setDoc(doc(db,'content',id),d):addDoc(collection(db,'content'),d));admin(el)});
- on('#cd',async()=>{const id=$('#cp').value;if(id&&confirm('Delete this entry?')){await deleteDoc(doc(db,'content',id));admin(el)}});
+
+async function renderAdminExtras(element) {
+  const [contentItems, applications] = await Promise.all([
+    all(collection(db, "content")),
+    all(collection(db, "applications"))
+  ]);
+  element.insertAdjacentHTML("beforeend",
+    "<h2>Protected file upload</h2><p>Upload a file, then copy the generated key into the order's file field and the original filename into fileName.</p>" +
+    "<input type=\"file\" id=\"paid-file\"><button class=\"btn\" id=\"upload-file\">Upload protected file</button><p id=\"upload-status\" role=\"status\"></p>" +
+    "<h2>Website content</h2><p>For policies, use the titles Terms, Refunds or Privacy. Draft legal copy must be reviewed before launch.</p>" +
+    "<select id=\"content-pick\"><option value=\"\">New entry</option>" +
+    contentItems.map(item => "<option value=\"" + esc(item.id) + "\">" + esc(item.type) + ": " + esc(item.title) + "</option>").join("") +
+    "</select><div class=\"form\"><select id=\"content-type\">" +
+    ["faq", "update", "reward", "review", "policy"].map(type => "<option value=\"" + type + "\">" + type + "</option>").join("") +
+    "</select><label>Title<input id=\"content-title\"></label><label>Version<input id=\"content-version\"></label>" +
+    "<label>Text<textarea id=\"content-body\" rows=\"6\"></textarea></label></div>" +
+    "<button class=\"btn\" id=\"save-content\">Save content</button> <button class=\"btn\" id=\"delete-content\">Delete content</button>" +
+    "<h2>Creator applications</h2>" +
+    (applications.map(application => {
+      const details = Object.entries(application).filter(entry => entry[0] !== "id" && entry[0] !== "status")
+        .map(entry => entry[0] + ": " + entry[1]).join("\n");
+      return "<article class=\"card\"><p class=\"text\">" + esc(details) + "</p><p>Status: " +
+        esc(application.status || "pending") + "</p>" +
+        ["pending", "accepted", "rejected"].map(status => "<button class=\"btn\" data-application-status=\"" + status +
+          "\" data-application-id=\"" + esc(application.id) + "\">" + status + "</button>").join("") + "</article>";
+    }).join("") || "<p>No applications yet.</p>")
+  );
+
+  const fileInput = document.getElementById("paid-file");
+  bind("#upload-file", async button => {
+    const file = fileInput.files && fileInput.files[0];
+    if (!file) return alert("Choose a file first.");
+    const chunkSize = 3_500_000;
+    const partCount = Math.max(1, Math.ceil(file.size / chunkSize));
+    if (partCount > 128) return alert("This file exceeds the current 128-part upload limit (about 448 MB).");
+    const key = crypto.randomUUID().replace(/[^A-Za-z0-9_-]/g, "");
+    const status = document.getElementById("upload-status");
+    button.disabled = true;
+    try {
+      for (let part = 0; part < partCount; part++) {
+        status.textContent = "Uploading part " + (part + 1) + " of " + partCount + "…";
+        const response = await fetch("/api/files?key=" + encodeURIComponent(key) +
+          "&part=" + part + "&parts=" + partCount, {
+            method: "POST",
+            headers: { authorization: "Bearer " + await user.getIdToken() },
+            body: file.slice(part * chunkSize, Math.min(file.size, (part + 1) * chunkSize))
+          });
+        if (!response.ok) throw new Error(await response.text());
+      }
+      status.textContent = "Upload complete. File key: " + key + " · Original filename: " + file.name;
+      try { await navigator.clipboard.writeText(key); status.textContent += " · Key copied to clipboard."; } catch {}
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  const contentPick = document.getElementById("content-pick");
+  contentPick.onchange = () => {
+    const item = contentItems.find(entry => entry.id === contentPick.value) || {};
+    document.getElementById("content-type").value = item.type || "faq";
+    document.getElementById("content-title").value = item.title || "";
+    document.getElementById("content-version").value = item.version || "";
+    document.getElementById("content-body").value = item.body || "";
+  };
+  bind("#save-content", async () => {
+    const item = {
+      type: value("content-type"),
+      title: value("content-title"),
+      version: value("content-version"),
+      body: document.getElementById("content-body").value
+    };
+    if (!item.title) return alert("Content title is required.");
+    if (contentPick.value) await setDoc(doc(db, "content", contentPick.value), item);
+    else await addDoc(collection(db, "content"), item);
+    await renderAdmin(element);
+  });
+  bind("#delete-content", async () => {
+    if (!contentPick.value) return alert("Choose a content entry first.");
+    if (!confirm("Delete this content entry?")) return;
+    await deleteDoc(doc(db, "content", contentPick.value));
+    await renderAdmin(element);
+  });
+  bind("[data-application-status]", async button => {
+    await updateDoc(doc(db, "applications", button.dataset.applicationId), { status: button.dataset.applicationStatus });
+    await renderAdmin(element);
+  });
 }
-onhashchange?.();
+
+window.oxReviewForm = async (productId, element) => {
+  if (!element || !db) return;
+  if (!user || !user.emailVerified) {
+    element.innerHTML = "<h2>Customer reviews</h2><p>Sign in with a verified account to submit a review.</p><a class=\"btn\" href=\"#/account\">Sign in</a>";
+    return;
+  }
+  const reviews = await all(query(
+    collection(db, "reviews"),
+    where("productId", "==", productId),
+    where("status", "==", "published")
+  ));
+  element.innerHTML = "<h2>Customer reviews</h2>" +
+    (reviews.map(review => "<article class=\"card\"><p>" + esc(review.rating) + "/5 · " +
+      esc(review.email) + "</p><p>" + esc(review.body) + "</p></article>").join("") || "<p>No published reviews yet.</p>") +
+    "<h3>Write a review</h3><label>Rating<select id=\"review-rating\"><option value=\"5\">5 — Excellent</option><option value=\"4\">4 — Good</option>" +
+    "<option value=\"3\">3 — Average</option><option value=\"2\">2 — Poor</option><option value=\"1\">1 — Very poor</option></select></label>" +
+    "<label>Review<textarea id=\"review-body\" rows=\"4\" maxlength=\"1200\"></textarea></label>" +
+    "<button class=\"btn\" id=\"submit-review\">Submit review</button><p id=\"review-message\" role=\"status\"></p>";
+  bind("#submit-review", async button => {
+    const body = value("review-body");
+    if (body.length < 10 || body.length > 1200) return alert("Review must be 10–1,200 characters.");
+    button.disabled = true;
+    try {
+      await addDoc(collection(db, "reviews"), {
+        productId, email: user.email, rating: Number(value("review-rating")),
+        body, status: "pending", createdAt: serverTimestamp()
+      });
+      document.getElementById("review-message").textContent = "Review submitted for founder moderation.";
+      document.getElementById("review-body").value = "";
+    } finally {
+      button.disabled = false;
+    }
+  });
+};
