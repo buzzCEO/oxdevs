@@ -39,7 +39,9 @@ export function createHandler({ fetchImpl = fetch, env = process.env, createDb =
     const buyerUsername = String(body.buyer_username || "").slice(0, 80);
     const resourceTitle = String(body.resource_title || "").slice(0, 160);
     const renewal = ["true", "1", "yes"].includes(String(body.renewal || "").toLowerCase());
-    if (!/^[0-9]{1,24}$/.test(resourceId) || !/^[0-9]{1,24}$/.test(buyerId) ||
+    const hasSupportedResourceId = /^[0-9]{1,24}$/.test(resourceId);
+    const hasVariantId = /^[0-9]{1,24}$/.test(addonId) || /^[0-9]{1,24}$/.test(bundleId);
+    if ((!hasSupportedResourceId && !hasVariantId) || !/^[0-9]{1,24}$/.test(buyerId) ||
         !/^[0-9]{1,16}$/.test(purchaseDate) || !purchaseTitle || !finalPrice) {
       return respond(400, { error: "Missing or invalid BuiltByBit purchase fields" });
     }
