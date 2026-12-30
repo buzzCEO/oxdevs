@@ -1,5 +1,6 @@
 const $ = selector => document.querySelector(selector);
 const appRoot = $("#app");
+const app = appRoot; // Compatibility alias used by the homepage and content scripts.
 const esc = value => String(value ?? "").replace(/[&<>"']/g, char => "&#" + char.charCodeAt(0) + ";");
 const url = value => /^https:\/\//i.test(value || "") ? esc(value) : "";
 const CATS = ["Deluxe Systems", "Standard Systems", "Asset Packs", "Free Systems", "Scripts", "UI Kits", "Models", "Animations", "VFX", "Development Tools", "Bundles"];
