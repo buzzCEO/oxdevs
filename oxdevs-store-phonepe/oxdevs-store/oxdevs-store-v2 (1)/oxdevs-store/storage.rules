@@ -1,6 +1,6 @@
 rules_version = '2';
 service firebase.storage { match /b/{bucket}/o {
-  function seller() { return request.auth != null && request.auth.token.email_verified && (request.auth.token.email == 'prototypeofficial12ka4@gmail.com' || firestore.exists(/databases/(default)/documents/sellers/$(request.auth.token.email))); }
+  function seller() { return request.auth != null && request.auth.token.email_verified && (request.auth.token.email == 'prototypeofficial12ka4@gmail.com' || (firestore.exists(/databases/(default)/documents/sellers/$(request.auth.token.email)) && (!('status' in firestore.get(/databases/(default)/documents/sellers/$(request.auth.token.email)).data) || firestore.get(/databases/(default)/documents/sellers/$(request.auth.token.email)).data.status != 'suspended'))); }
   // "resource == null" means new files only: nothing can be swapped after it has been reviewed or sold.
   match /covers/{uid}/{id} { allow read; allow create: if resource == null && seller() && request.auth.uid == uid && request.resource.size < 5 * 1024 * 1024 && request.resource.contentType.matches('image/(png|jpeg|webp|gif)'); }
   // No read rule: paid files are only reachable through short-lived links from getDownload.

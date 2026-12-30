@@ -5,5 +5,6 @@ const map={apiKey:'FIREBASE_API_KEY',authDomain:'FIREBASE_AUTH_DOMAIN',projectId
 const missing=Object.values(map).filter(v=>!process.env[v]);
 if(missing.length){console.error('Missing Netlify environment variables: '+missing.join(', '));process.exit(1)}
 const config=Object.fromEntries(Object.entries(map).map(([k,v])=>[k,process.env[v].trim()]));
+config.appCheckSiteKey=(process.env.FIREBASE_APP_CHECK_SITE_KEY||'').trim();
 fs.writeFileSync(path.join(__dirname,'..','public','firebase-config.json'),JSON.stringify(config,null,2));
 console.log('Wrote public/firebase-config.json for project '+config.projectId);
