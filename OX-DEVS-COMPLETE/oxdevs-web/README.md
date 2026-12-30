@@ -1,6 +1,6 @@
 # OX DEVS — New Website
 
-This project is separate from OX DEVS V2. Do not point it at the existing V2 Firebase project or replace the live site until this site has been configured and independently tested.
+This project is separate from OX DEVS V2. A tested ZIP source package is generated as a GitHub Actions artifact for this branch. Do not point it at the existing V2 Firebase project or replace the live site until this site has been configured and independently tested.
 
 ## Project layout
 
