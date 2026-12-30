@@ -1,4 +1,4 @@
-const MAX_BODY = 12_000;
+const MAX_BODY = 12_000; // capped request body
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const isHttpsUrl = value => {
   if (!value) return true;
