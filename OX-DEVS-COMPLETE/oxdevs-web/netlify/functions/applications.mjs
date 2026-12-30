@@ -65,5 +65,5 @@ export default createHandler();
 
 export const config = {
   path: "/api/applications",
-  rateLimit: { windowLimit: 5, windowSize: 900, aggregateBy: ["ip", "domain"] }
+  rateLimit: { windowLimit: 5, windowSize: 180, aggregateBy: ["ip", "domain"] }
 };
