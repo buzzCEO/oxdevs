@@ -1,45 +1,175 @@
-const $=s=>document.querySelector(s),app=$('#app');
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const url=u=>/^https:\/\//.test(u||'')?esc(u):'';
-const CATS=['Deluxe Systems','Standard Systems','Asset Packs','Free Systems','Scripts','UI Kits','Models','Animations','VFX','Development Tools','Bundles'];
-let products=[],problem='';
-const val=v=>'arrayValue'in v?(v.arrayValue.values||[]).map(val):'integerValue'in v?+v.integerValue:Object.values(v)[0];
-async function load(){
- if(!OX.projectId){problem='The catalogue is not connected yet.';return}
- try{const r=await fetch(`https://firestore.googleapis.com/v1/projects/${OX.projectId}/databases/(default)/documents:runQuery?key=${OX.apiKey}`,{method:'POST',body:JSON.stringify({structuredQuery:{from:[{collectionId:'products'}],where:{fieldFilter:{field:{fieldPath:'published'},op:'EQUAL',value:{booleanValue:true}}}}})});
-  if(!r.ok)throw 0;
-  products=(await r.json()).filter(x=>x.document).map(x=>({id:x.document.name.split('/').pop(),...Object.fromEntries(Object.entries(x.document.fields).map(([k,v])=>[k,val(v)]))}));
- }catch{problem='Products could not be loaded. Refresh to try again.'}
+const $ = selector => document.querySelector(selector);
+const appRoot = $("#app");
+const esc = value => String(value ?? "").replace(/[&<>"']/g, char => "&#" + char.charCodeAt(0) + ";");
+const url = value => /^https:\/\//i.test(value || "") ? esc(value) : "";
+const CATS = ["Deluxe Systems", "Standard Systems", "Asset Packs", "Free Systems", "Scripts", "UI Kits", "Models", "Animations", "VFX", "Development Tools", "Bundles"];
+let products = [];
+let problem = "";
+
+const val = value => {
+  if ("arrayValue" in value) return (value.arrayValue.values || []).map(val);
+  if ("integerValue" in value) return Number(value.integerValue);
+  if ("doubleValue" in value) return Number(value.doubleValue);
+  if ("booleanValue" in value) return value.booleanValue;
+  if ("stringValue" in value) return value.stringValue;
+  return null;
+};
+
+async function load() {
+  if (!OX.projectId || !OX.apiKey) {
+    problem = "The catalogue is not connected yet.";
+    return;
+  }
+  try {
+    const response = await fetch(
+      "https://firestore.googleapis.com/v1/projects/" + encodeURIComponent(OX.projectId) +
+      "/databases/(default)/documents:runQuery?key=" + encodeURIComponent(OX.apiKey),
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          structuredQuery: {
+            from: [{ collectionId: "products" }],
+            where: { fieldFilter: { field: { fieldPath: "published" }, op: "EQUAL", value: { booleanValue: true } } }
+          }
+        })
+      }
+    );
+    if (!response.ok) throw new Error("Catalogue query failed");
+    const rows = await response.json();
+    products = rows.filter(row => row.document).map(row => ({
+      id: row.document.name.split("/").pop(),
+      ...Object.fromEntries(Object.entries(row.document.fields || {}).map(([key, value]) => [key, val(value)]))
+    }));
+  } catch {
+    problem = "Products could not be loaded. Refresh to try again.";
+  }
 }
-const price=p=>p.price>0?'$'+(+p.price).toFixed(2):'Free';
-const cards=l=>l.length?`<div class="grid">${l.map(p=>`<a class="card" href="#/p/${esc(p.id)}">${url(p.image)?`<img src="${url(p.image)}" alt="">`:''}<h3>${esc(p.name)}</h3><b>${price(p)}</b></a>`).join('')}</div>`:`<p>${problem||'No products here yet.'}</p>`;
-function shop(cat){
- app.innerHTML=`<h1>${esc(cat||'Shop')}</h1><input id="q" placeholder="Search name or tag" aria-label="Search"><select id="c" aria-label="Category"><option value="">All categories</option>${CATS.map(c=>`<option ${c==cat?'selected':''}>${c}</option>`).join('')}</select><select id="f" aria-label="Price"><option value="">Free and paid</option><option value="free">Free</option><option value="paid">Paid</option></select><select id="s" aria-label="Sort"><option value="new">Newest</option><option value="az">A to Z</option><option value="low">Price, low to high</option></select><div id="list"></div>`;
- const draw=()=>{const q=$('#q').value.toLowerCase(),c=$('#c').value,f=$('#f').value,s=$('#s').value;
-  const l=products.filter(p=>(!c||(c=='Free Systems'?!(p.price>0):p.category==c))&&(!f||(p.price>0)==(f=='paid'))&&(p.name+' '+(p.tags||[])).toLowerCase().includes(q));
-  l.sort((a,b)=>s=='az'?String(a.name).localeCompare(b.name):s=='low'?a.price-b.price:String(b.updated).localeCompare(a.updated));
-  $('#list').innerHTML=cards(l)};
- app.oninput=draw;draw();
+
+const price = product => Number(product.price) > 0 ? "$" + Number(product.price).toFixed(2) : "Free";
+const cards = list => list.length
+  ? "<div class=\"grid\">" + list.map(product =>
+      "<a class=\"card\" href=\"#/p/" + encodeURIComponent(product.id) + "\">" +
+      (url(product.image) ? "<img src=\"" + url(product.image) + "\" alt=\"" + esc(product.name) + "\" loading=\"lazy\">" : "") +
+      "<h3>" + esc(product.name) + "</h3><b>" + price(product) + "</b></a>"
+    ).join("") + "</div>"
+  : "<p>" + esc(problem || "No products here yet.") + "</p>";
+
+function shop(category) {
+  appRoot.innerHTML =
+    "<h1>" + esc(category || "Shop") + "</h1>" +
+    "<label>Search<input id=\"q\" placeholder=\"Search name or tag\" aria-label=\"Search products\"></label>" +
+    "<label>Category<select id=\"c\"><option value=\"\">All categories</option>" +
+    CATS.map(item => "<option value=\"" + esc(item) + "\"" + (item === category ? " selected" : "") + ">" + esc(item) + "</option>").join("") +
+    "</select></label>" +
+    "<label>Price<select id=\"f\"><option value=\"\">Free and paid</option><option value=\"free\">Free</option><option value=\"paid\">Paid</option></select></label>" +
+    "<label>Sort<select id=\"s\"><option value=\"new\">Newest</option><option value=\"az\">A to Z</option><option value=\"low\">Price, low to high</option></select></label>" +
+    "<div id=\"list\"></div>";
+  const draw = () => {
+    const queryText = $("#q").value.toLowerCase();
+    const selectedCategory = $("#c").value;
+    const filter = $("#f").value;
+    const sort = $("#s").value;
+    const list = products.filter(product =>
+      (!selectedCategory || (selectedCategory === "Free Systems" ? !(Number(product.price) > 0) : product.category === selectedCategory)) &&
+      (!filter || (Number(product.price) > 0) === (filter === "paid")) &&
+      (String(product.name || "") + " " + [].concat(product.tags || []).join(" ")).toLowerCase().includes(queryText)
+    );
+    list.sort((a, b) => sort === "az"
+      ? String(a.name).localeCompare(String(b.name))
+      : sort === "low" ? Number(a.price) - Number(b.price)
+      : String(b.updated || "").localeCompare(String(a.updated || "")));
+    $("#list").innerHTML = cards(list);
+  };
+  appRoot.oninput = draw;
+  draw();
 }
-function product(id){
- const p=products.find(x=>x.id==id);if(!p){app.innerHTML=`<p>${problem||'Product not found.'}</p>`;return}
- const link=url(p.price>0?p.builtByBitUrl:p.downloadUrl),label=p.price>0?'Buy now':'Get free product';
- app.innerHTML=`<h1>${esc(p.name)}</h1>${url(p.image)?`<img class="cover" src="${url(p.image)}" alt="">`:''}<p><b>${price(p)}</b></p>${link?`<a class="btn" href="${link}">${label}</a>`:`<button class="btn" disabled>Coming soon</button>`}<a class="btn" href="#/support">Get support</a>`+
- [['Description','description'],['Features','features'],['Included files','files'],['Compatibility','compatibility'],['Requirements','requirements'],['Installation','installation'],['Version','version'],['Changelog','changelog'],['Last updated','updated']].filter(([,k])=>p[k]).map(([t,k])=>`<h2>${t}</h2><p class="text">${esc([].concat(p[k]).join('\n'))}</p>`).join('');
+
+function product(id) {
+  const item = products.find(product => product.id === id);
+  if (!item) {
+    appRoot.innerHTML = "<p>" + esc(problem || "Product not found.") + "</p>";
+    return;
+  }
+  const externalLink = url(Number(item.price) > 0 ? item.builtByBitUrl : item.downloadUrl);
+  const buttonLabel = Number(item.price) > 0 ? "Buy on BuiltByBit" : "Get free product";
+  appRoot.innerHTML =
+    "<h1>" + esc(item.name) + "</h1>" +
+    (url(item.image) ? "<img class=\"cover\" src=\"" + url(item.image) + "\" alt=\"" + esc(item.name) + "\">" : "") +
+    "<p><b>" + price(item) + "</b></p>" +
+    (externalLink
+      ? "<a class=\"btn\" href=\"" + externalLink + "\" target=\"_blank\" rel=\"noopener noreferrer\">" + buttonLabel + "</a>"
+      : "<button class=\"btn\" disabled>Coming soon</button>") +
+    "<a class=\"btn\" href=\"#/support\">Get support</a>" +
+    ["Description", "Features", "Included files", "Compatibility", "Requirements", "Installation", "Version", "Changelog", "Last updated"]
+      .map((title, index) => {
+        const field = ["description", "features", "files", "compatibility", "requirements", "installation", "version", "changelog", "updated"][index];
+        if (!item[field]) return "";
+        return "<h2>" + title + "</h2><p class=\"text\">" +
+          esc([].concat(item[field]).join("\n")) + "</p>";
+      }).join("") +
+    "<div id=\"review-area\"><h2>Customer reviews</h2><p>Loading reviews…</p></div>";
+  if (typeof window.oxReviewForm === "function") {
+    window.oxReviewForm(id, $("#review-area")).catch(() => {
+      $("#review-area").innerHTML = "<h2>Customer reviews</h2><p>Reviews are temporarily unavailable.</p>";
+    });
+  }
 }
-const FAQ=[['What is OX DEVS?','A Roblox development studio and marketplace for systems, assets and other digital products.'],['Do I need an account for free products?','No. Open the product and select Get free product.'],['How do I buy a product?','Select Buy now to open its external checkout listing. Coming soon means it is not on sale yet.'],['I lost my files or my purchase is missing.','Open a support ticket with your order ID and product name.'],['Are refunds available?','See the Refunds page. Your consumer rights still apply.'],['Can I sell through OX DEVS?','Contact us by email. Every product is reviewed manually.']];
-const DRAFT='Draft for review before publication.\n\n';
-const POL={terms:['Terms',DRAFT+'Products are digital and licensed under the licence stated with each product. Do not resell or redistribute files unless that licence allows it. OX DEVS keeps its intellectual property. Checkout is handled by an external provider under its own terms. You are responsible for checking compatibility before buying. We may end access for licence abuse. Support is through Discord or email.'],
-refunds:['Refunds',DRAFT+'Contact support about duplicate payments, failed delivery or defective products, with your order ID. We will look into it and offer a fix, replacement or refund as appropriate. Nothing here limits your legal consumer rights.'],
-privacy:['Privacy',DRAFT+'If you sign in with Google, we store your email, orders and file requests in Firebase. We run no analytics. Our hosting, database and font providers receive technical data such as your IP address. External checkout and Discord have their own privacy policies. If you email us, we use your details to answer you. To ask for access or deletion, email oxdevsteam@gmail.com.']};
-function route(){
- let h=location.hash;try{h=decodeURIComponent(h)}catch{}const [,a,b]=h.split('/');app.oninput=null;$('nav').classList.remove('open');$('#menu').setAttribute('aria-expanded',false);scrollTo(0,0);
- if(a=='shop')shop();else if(a=='c')shop(b);else if(a=='p')product(b);
- else if(a=='faq'){app.innerHTML='<h1>FAQs</h1><input id="q" placeholder="Search FAQs" aria-label="Search FAQs"><div id="list"></div>';const d=()=>$('#list').innerHTML=FAQ.filter(x=>x.join(' ').toLowerCase().includes($('#q').value.toLowerCase())).map(([q,t])=>`<details><summary>${q}</summary><p>${t}</p></details>`).join('')||'<p>No matching questions.</p>';app.oninput=d;d()}
- else if(a=='account'||a=='admin'){app.innerHTML='<p>Loading…</p>';window.oxAccount?.(a,app)}
- else if(a=='support')app.innerHTML='<h1>Support</h1><p class="text">Include the product name, your order ID if you have one, and what went wrong. This covers orders, lost files, installation and troubleshooting.</p><a class="btn" href="https://discord.gg/4gzaPRZdPh">Open a ticket</a><a class="btn" href="mailto:oxdevsteam@gmail.com">Email support</a>';
- else if(a=='policies'&&POL[b])app.innerHTML=`<h1>${POL[b][0]}</h1><p class="text">${POL[b][1]}</p>`;
- else{const f=products.filter(p=>p.featured);app.innerHTML=`<section class="hero"><div><h1>Systems and assets for your Roblox game</h1><p>OX DEVS is a Roblox development studio and digital marketplace.</p><a class="btn" href="#/shop">Shop now</a><a class="btn" href="#/c/Free Systems">Explore free systems</a></div></section><h2>Featured</h2>${cards(f)}`}
+
+const FAQ = [
+  ["What is OX DEVS?", "A Roblox development studio and marketplace for systems, assets and other digital products."],
+  ["Do I need an account for free products?", "No. Open a free product and use its public download link."],
+  ["How do I buy a product?", "Select Buy on BuiltByBit to open its external checkout listing. A return redirect does not prove payment."],
+  ["I lost my files or my purchase is missing.", "Open a support ticket with your order ID and product name."],
+  ["Are refunds available?", "See the Refunds page. Your legal consumer rights still apply."],
+  ["Can I sell through OX DEVS?", "Submit a creator application. Every application is reviewed manually."]
+];
+const DRAFT = "Draft for review before publication.\n\n";
+const POLICIES = {
+  terms: ["Terms", DRAFT + "Products are digital and licensed under the licence stated with each product. Do not resell or redistribute files unless that licence allows it. OX DEVS retains its intellectual property. Checkout is handled by an external provider under its own terms. Check compatibility before buying. Support is available through Discord or email."],
+  refunds: ["Refunds", DRAFT + "Contact support about duplicate payments, failed delivery or defective products, with your order ID. We will investigate and offer a fix, replacement or refund as appropriate. Nothing here limits your legal consumer rights."],
+  privacy: ["Privacy", DRAFT + "If you sign in, we store your account email, orders and file requests in Firebase. Our hosting and service providers may receive technical data such as your IP address. External checkout and Discord have their own privacy policies. Contact oxdevsteam@gmail.com for privacy questions or data requests."]
+};
+
+function route() {
+  let hash = location.hash;
+  try { hash = decodeURIComponent(hash); } catch {}
+  const [, page, parameter] = hash.split("/");
+  appRoot.oninput = null;
+  $("nav").classList.remove("open");
+  $("#menu").setAttribute("aria-expanded", "false");
+  window.scrollTo(0, 0);
+  if (page === "shop") shop();
+  else if (page === "c") shop(parameter);
+  else if (page === "p") product(parameter);
+  else if (page === "faq") {
+    appRoot.innerHTML = "<h1>FAQs</h1><input id=\"q\" placeholder=\"Search FAQs\" aria-label=\"Search FAQs\"><div id=\"list\"></div>";
+    const draw = () => {
+      $("#list").innerHTML = FAQ.filter(item => item.join(" ").toLowerCase().includes($("#q").value.toLowerCase()))
+        .map(item => "<details><summary>" + esc(item[0]) + "</summary><p>" + esc(item[1]) + "</p></details>").join("") ||
+        "<p>No matching questions.</p>";
+    };
+    appRoot.oninput = draw;
+    draw();
+  } else if (page === "account" || page === "admin") {
+    appRoot.innerHTML = "<p>Loading…</p>";
+    if (typeof window.oxAccount === "function") window.oxAccount(page, appRoot);
+  } else if (page === "support") {
+    appRoot.innerHTML = "<h1>Support</h1><p class=\"text\">Include the product name, your order ID if you have one, and what went wrong. This covers orders, lost files, installation and troubleshooting.</p>" +
+      "<a class=\"btn\" href=\"https://discord.gg/4gzaPRZdPh\" target=\"_blank\" rel=\"noopener noreferrer\">Open a ticket</a>" +
+      "<a class=\"btn\" href=\"mailto:oxdevsteam@gmail.com\">Email support</a>";
+  } else if (page === "policies" && POLICIES[parameter]) {
+    appRoot.innerHTML = "<h1>" + POLICIES[parameter][0] + "</h1><p class=\"text\">" + esc(POLICIES[parameter][1]) + "</p>";
+  } else {
+    appRoot.innerHTML = "<section class=\"hero\"><div><h1>Systems and assets for your Roblox game</h1>" +
+      "<p>OX DEVS is a Roblox development studio and digital marketplace.</p>" +
+      "<a class=\"btn\" href=\"#/shop\">Shop now</a><a class=\"btn\" href=\"#/c/Free Systems\">Explore free systems</a></div></section>" +
+      "<h2>Featured</h2>" + cards(products.filter(item => item.featured));
+  }
 }
-$('#menu').onclick=e=>e.target.setAttribute('aria-expanded',$('nav').classList.toggle('open'));
-$('#y').textContent=new Date().getFullYear();
+
+$("#menu").onclick = () => {
+  const open = $("nav").classList.toggle("open");
+  $("#menu").setAttribute("aria-expanded", String(open));
+};
+$("#y").textContent = new Date().getFullYear();
