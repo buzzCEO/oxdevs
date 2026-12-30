@@ -10,3 +10,5 @@ input,select,textarea,button{font:inherit;color:inherit;background:#1b1c1b;borde
 .form{display:grid;gap:8px;max-width:600px;margin-bottom:12px}.form label{display:grid}.form label:has([type=checkbox]){display:block}.text{max-width:70ch;white-space:pre-line}details{border-bottom:1px solid #2c2d2c;padding:14px 0}
 footer{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:24px;padding:40px 4vw;border-top:1px solid #2c2d2c}footer a{display:block;text-decoration:none;color:#bbb}
 @media(max-width:860px){#menu{display:block}header nav{display:none;width:100%;flex-direction:column}header nav.open{display:flex}}
+
+.honeypot{position:absolute!important;left:-10000px!important;top:auto!important;width:1px!important;height:1px!important;overflow:hidden!important}

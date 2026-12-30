@@ -1,0 +1,42 @@
+name: OX DEVS new website checks
+
+on:
+  push:
+    branches:
+      - fix/oxdevs-complete-hardening
+    paths:
+      - "OX-DEVS-COMPLETE/oxdevs-web/**"
+      - ".github/workflows/oxdevs-complete-checks.yml"
+  pull_request:
+    paths:
+      - "OX-DEVS-COMPLETE/oxdevs-web/**"
+      - ".github/workflows/oxdevs-complete-checks.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: OX-DEVS-COMPLETE/oxdevs-web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: OX-DEVS-COMPLETE/oxdevs-web/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Package website source
+        run: git archive --format=zip --prefix=oxdevs-web/ HEAD OX-DEVS-COMPLETE/oxdevs-web > oxdevs-complete.zip
+      - name: Upload website ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: oxdevs-complete-${{ github.sha }}
+          path: oxdevs-complete.zip
+          if-no-files-found: error
+          retention-days: 7
