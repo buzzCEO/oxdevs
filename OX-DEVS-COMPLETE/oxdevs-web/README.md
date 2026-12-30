@@ -32,10 +32,10 @@ Create a NEW Firebase project dedicated to this site. Do not reuse the OX DEVS V
 4. Add the future Netlify domain to Firebase Authentication's authorized domains.
 5. Publish firestore.rules to this new project's Firestore database.
 6. Put the new project's Web API key and project ID into public/config.js. These Firebase web configuration values are public identifiers, not service-account credentials.
-7. Add these Netlify environment variables:
-   - FIREBASE_PROJECT_ID — new Firebase project ID
-   - FIREBASE_API_KEY — new Firebase Web API key, used by the public creator-application endpoint
-8. In Firebase Console, create admins/YOUR_FIREBASE_AUTH_UID for the founder account. The founder must use a verified email address.
+7. Add these Netlify environment variables: `FIREBASE_PROJECT_ID` and `FIREBASE_API_KEY`.
+8. Add the private `FIREBASE_SERVICE_ACCOUNT_JSON` value for the new project's service account. Keep it only in Netlify's private environment settings; never commit it.
+9. Configure the BuiltByBit OAuth and webhook environment variables using `BUILTBYBIT_SETUP.md`.
+10. In Firebase Console, create `admins/YOUR_FIREBASE_AUTH_UID` for the founder account. The founder must use a verified email address.
 
 Never place a service-account JSON file, private key, or server secret in public/ or commit one to Git.
 
@@ -53,11 +53,15 @@ Create product documents in the products collection with fields such as:
 - tags, features, gallery (arrays of strings)
 - description, files, compatibility, requirements, installation, version, changelog, updated (strings)
 
-Paid download files must NOT be placed in public product records or linked through downloadUrl. Free product links can be public. Paid checkout opens BuiltByBit in a separate tab; a redirect does not prove payment.
+Paid download files must NOT be placed in public product records or linked through `downloadUrl`. Free product links can be public. Paid checkout opens BuiltByBit in a separate tab; a redirect does not prove payment.
 
-## Manual order verification
+## Automatic BuiltByBit order verification
 
-Automatic BuiltByBit purchase verification is not implemented. Do not assume a webhook/API is available. The founder must independently verify each sale in BuiltByBit, then create or update the matching orders/ORDER_ID document in the founder dashboard.
+The website includes a BuiltByBit purchase webhook and OAuth2 account-linking integration. Follow [`BUILTBYBIT_SETUP.md`](BUILTBYBIT_SETUP.md) before enabling it. Buyers connect their BuiltByBit account under My Orders. The purchase webhook matches the BuiltByBit buyer ID to that linked account, then creates a verified order and grants the protected file mapped to that resource ID.
+
+In the Founder Dashboard's product editor, configure the numeric `builtByBitResourceId`, upload the protected product file, and enter its generated `deliveryFile` key and original `deliveryFileName`. The key is stored only in the admin-only `builtbybitResources` collection.
+
+Purchases received before a buyer links their account are queued and reconciled when the buyer completes linking. Events for resources without a configured mapping remain pending until a mapping is added and the founder retries them. Manual order verification remains available for historic purchases and exceptions.
 
 Required order fields:
 - email — buyer's Firebase email, lower-case
@@ -91,7 +95,7 @@ Signed-in customers can submit reviews; reviews remain pending until the founder
 
 ## Tests and checks
 
-- npm test covers protected-file authorization, upload validation, file-part handling and creator-application validation using mocked Firestore and storage.
+- npm test covers protected-file authorization, upload validation, file-part handling, creator-application validation, BuiltByBit webhook authentication, purchase matching and idempotent order creation using test doubles.
 - npm run build checks required files, JavaScript syntax, HTML script references and starter Firebase configuration.
 - These checks do not prove a live Firebase project, Netlify deployment, real Google sign-in, BuiltByBit purchase or Netlify Blobs plan limits. Those need the new accounts and deployment domain.
 
@@ -103,7 +107,10 @@ Signed-in customers can submit reviews; reviews remain pending until the founder
 - [ ] Founder admin document created for verified founder UID
 - [ ] public/config.js set to new Firebase project's public config
 - [ ] Netlify Base directory set to OX-DEVS-COMPLETE/oxdevs-web
-- [ ] FIREBASE_PROJECT_ID and FIREBASE_API_KEY added to Netlify
+- [ ] FIREBASE_PROJECT_ID, FIREBASE_API_KEY and private FIREBASE_SERVICE_ACCOUNT_JSON added to Netlify
+- [ ] BuiltByBit OAuth client, callback URL and webhook secret configured as described in BUILTBYBIT_SETUP.md
+- [ ] Each paid product has the correct BuiltByBit resource ID and protected delivery file mapping
+- [ ] BuiltByBit buyer-linking and purchase-delivery flow tested end to end
 - [ ] Netlify Functions and Blobs enabled for this site
 - [ ] npm test and npm run build pass
 - [ ] End-to-end test performed with two separate customer accounts
