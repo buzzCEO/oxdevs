@@ -364,9 +364,8 @@ async function renderAdminExtras(element) {
 }
 
 window.oxReviewForm = async (productId, element) => {
-  if (!element || !db) return;
-  if (!user || !user.emailVerified) {
-    element.innerHTML = "<h2>Customer reviews</h2><p>Sign in with a verified account to submit a review.</p><a class=\"btn\" href=\"#/account\">Sign in</a>";
+  if (!element || !db) {
+    if (element) element.innerHTML = "<h2>Customer reviews</h2><p>Reviews are not connected yet.</p>";
     return;
   }
   const reviews = await all(query(
@@ -374,9 +373,18 @@ window.oxReviewForm = async (productId, element) => {
     where("productId", "==", productId),
     where("status", "==", "published")
   ));
-  element.innerHTML = "<h2>Customer reviews</h2>" +
-    (reviews.map(review => "<article class=\"card\"><p>" + esc(review.rating) + "/5 · " +
-      esc(review.email) + "</p><p>" + esc(review.body) + "</p></article>").join("") || "<p>No published reviews yet.</p>") +
+  const publicList = reviews.map(review =>
+    "<article class=\"card\"><p>Verified customer · " + esc(review.rating) +
+    "/5</p><p>" + esc(review.body) + "</p></article>"
+  ).join("") || "<p>No published reviews yet.</p>";
+
+  if (!user || !user.emailVerified) {
+    element.innerHTML = "<h2>Customer reviews</h2>" + publicList +
+      "<p>Sign in with a verified account to submit a review.</p><a class=\"btn\" href=\"#/account\">Sign in</a>";
+    return;
+  }
+
+  element.innerHTML = "<h2>Customer reviews</h2>" + publicList +
     "<h3>Write a review</h3><label>Rating<select id=\"review-rating\"><option value=\"5\">5 — Excellent</option><option value=\"4\">4 — Good</option>" +
     "<option value=\"3\">3 — Average</option><option value=\"2\">2 — Poor</option><option value=\"1\">1 — Very poor</option></select></label>" +
     "<label>Review<textarea id=\"review-body\" rows=\"4\" maxlength=\"1200\"></textarea></label>" +
@@ -386,11 +394,12 @@ window.oxReviewForm = async (productId, element) => {
     if (body.length < 10 || body.length > 1200) return alert("Review must be 10–1,200 characters.");
     button.disabled = true;
     try {
-      await addDoc(collection(db, "reviews"), {
-        productId, email: user.email, rating: Number(value("review-rating")),
+      const reviewId = productId + "_" + user.uid;
+      await setDoc(doc(db, "reviews", reviewId), {
+        productId, rating: Number(value("review-rating")),
         body, status: "pending", createdAt: serverTimestamp()
       });
-      document.getElementById("review-message").textContent = "Review submitted for founder moderation.";
+      document.getElementById("review-message").textContent = "Review submitted for founder moderation. Only one review per account and product is allowed.";
       document.getElementById("review-body").value = "";
     } finally {
       button.disabled = false;
