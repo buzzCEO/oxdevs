@@ -11,10 +11,16 @@ export function createHandler({ fetchImpl = fetch, env = process.env, createDb =
     if (!env.BUILTBYBIT_WEBHOOK_SECRET || env.BUILTBYBIT_WEBHOOK_SECRET.length < 32) {
       return respond(503, { error: "Purchase webhook is not configured" });
     }
+    if (!(request.headers.get("content-type") || "").toLowerCase().includes("application/json")) {
+      return respond(415, { error: "Webhook must use application/json" });
+    }
     const length = Number(request.headers.get("content-length") || 0);
     if (length > 16_000) return respond(413, { error: "Webhook body is too large" });
+    let rawBody;
+    try { rawBody = await request.text(); } catch { return respond(400, { error: "Could not read webhook body" }); }
+    if (new TextEncoder().encode(rawBody).byteLength > 16_000) return respond(413, { error: "Webhook body is too large" });
     let body;
-    try { body = await request.json(); } catch { return respond(400, { error: "Expected a JSON webhook body" }); }
+    try { body = JSON.parse(rawBody); } catch { return respond(400, { error: "Expected a JSON webhook body" }); }
     if (!body || typeof body !== "object" || Array.isArray(body) ||
         !safeSecretEqual(env.BUILTBYBIT_WEBHOOK_SECRET, String(body.secret || ""))) {
       return respond(401, { error: "Invalid webhook credentials" });
@@ -25,6 +31,11 @@ export function createHandler({ fetchImpl = fetch, env = process.env, createDb =
     const purchaseDate = String(body.purchase_date || "").trim();
     const purchaseTitle = String(body.purchase_title || "").slice(0, 180);
     const finalPrice = String(body.final_price || "").slice(0, 40);
+    const listPrice = String(body.list_price || "").slice(0, 40);
+    const addonId = String(body.addon_id || "").trim().slice(0, 24);
+    const addonTitle = String(body.addon_title || "").slice(0, 160);
+    const bundleId = String(body.bundle_id || "").trim().slice(0, 24);
+    const bundleTitle = String(body.bundle_title || "").slice(0, 160);
     const buyerUsername = String(body.buyer_username || "").slice(0, 80);
     const resourceTitle = String(body.resource_title || "").slice(0, 160);
     const renewal = ["true", "1", "yes"].includes(String(body.renewal || "").toLowerCase());
@@ -34,7 +45,8 @@ export function createHandler({ fetchImpl = fetch, env = process.env, createDb =
     }
 
     const event = {
-      resourceId, buyerId, purchaseDate, purchaseTitle, finalPrice,
+      resourceId, buyerId, purchaseDate, purchaseTitle, finalPrice, listPrice,
+      addonId, addonTitle, bundleId, bundleTitle,
       buyerUsername, resourceTitle, renewal,
       receivedAt: new Date().toISOString()
     };
