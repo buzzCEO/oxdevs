@@ -93,6 +93,15 @@ test("purchase is queued when the buyer has not linked BuiltByBit yet", async ()
   assert.equal(db.docs.get("builtbybitPurchaseEvents/" + eventId).status, "unlinked_buyer");
 });
 
+test("addon and bundle purchases stay in manual review instead of receiving the parent resource file", async () => {
+  const db = fakeDb();
+  const variant = { ...event, addonId: "777" };
+  const eventId = purchaseFingerprint(variant);
+  assert.equal(await processPurchaseEvent(db, eventId, variant), "unsupported_purchase_variant");
+  assert.equal(db.docs.has("orders/" + eventId), false);
+  assert.equal(db.docs.get("builtbybitPurchaseEvents/" + eventId).status, "unsupported_purchase_variant");
+});
+
 test("purchase is held when its resource delivery mapping is missing", async () => {
   const db = fakeDb({ mapped: false });
   const eventId = purchaseFingerprint(event);
